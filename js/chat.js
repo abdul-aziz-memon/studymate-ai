@@ -293,7 +293,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function appendInlineMarkdown(container, text) {
-    const inlinePattern = /<[bB][rR]\s*\/?>|\\([\\`*_{}#+.!|>-])|(`+)(.*?)\2|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|(\*\*|__)(.+?)\7|~~(.+?)~~|(\*|_)(.+?)\10|(\$\$([\s\S]+?)\$\$)|(\$([^$\n]+?)\$)|(\\\[([\s\S]+?)\\\])|(\\\(([\s\S]+?)\\\))|(\[([^\]]*\\[a-zA-Z]+[^\]]*)\])/g;
+    const inlinePattern = /<[bB][rR]\s*\/?>|\\([\\`*_{}#+.!|>-])|(`+)(.*?)\2|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|(\*\*|__)(.+?)\7|~~(.+?)~~|(\*|_)(.+?)\10|(\$\$([\s\S]+?)\$\$)|(\$([^$\n]+?)\$)|(\\\[([\s\S]+?)\\\])|(\\\(([\s\S]+?)\\\))|(\[([^\]]*\\[a-zA-Z]+[^\]]*)\])|(?:\^\{([^{}]+)\}|\^([A-Za-z]|\d+))/g;
     let position = 0;
     let match;
 
@@ -339,6 +339,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const emphasis = document.createElement("em");
         appendInlineMarkdown(emphasis, match[11]);
         container.append(emphasis);
+      } else if (match[22] || match[23]) {
+        const superscript = document.createElement("sup");
+        superscript.textContent = match[22] || match[23];
+        container.append(superscript);
       } else if (match[12] || match[14] || match[16] || match[18] || match[20]) {
         const mathSource = match[13] || match[15] || match[17] || match[19] || match[21];
         const displayMode = Boolean(match[12] || match[16] || match[20]);

@@ -623,6 +623,10 @@ body {
   flex: 0 0 auto;
 }
 
+#quick-quiz-button {
+  margin-top: 1.25rem;
+}
+
 .games-chat-button:focus-visible {
   outline: 3px solid var(--theme-secondary);
   outline-offset: 3px;

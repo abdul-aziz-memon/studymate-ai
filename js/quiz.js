@@ -4,6 +4,22 @@ import { getCurrentUser } from "./activity.js";
 import { SMART_QUIZ_STORAGE_KEY } from "./chat-storage.js";
 
 const quizEndpoint = "/api/quiz";
+const quizIconMarkup = {
+  trophy: '<path d="M8 21h8m-4-4v4M7 4h10v5a5 5 0 0 1-10 0V4Zm0 2H4v2a4 4 0 0 0 4 4m9-6h3v2a4 4 0 0 1-4 4"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  cross: '<path d="m6 6 12 12M18 6 6 18"/>',
+  bulb: '<path d="M9 18h6m-5 3h4M8.5 14a6 6 0 1 1 7 0c-.7.6-1.5 1.4-1.5 2h-4c0-.6-.8-1.4-1.5-2Z"/>',
+  refresh: '<path d="M20 7v5h-5M4 17v-5h5m-4-1a7 7 0 0 1 12-4l3 5M4 12l3 5a7 7 0 0 0 12-4"/>'
+};
+
+function createQuizIcon(name) {
+  const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  icon.setAttribute("viewBox", "0 0 24 24");
+  icon.setAttribute("aria-hidden", "true");
+  icon.classList.add("smart-quiz-icon");
+  icon.innerHTML = quizIconMarkup[name];
+  return icon;
+}
 let quizTabInitialized = false;
 
 function ensureQuizStyles() {
@@ -164,7 +180,7 @@ export function renderQuizWidget(container, quizData, onComplete = null) {
     progress.textContent = `Question ${questionIndex + 1} of ${quizData.questions.length}`;
     const scoreBadge = document.createElement("span");
     scoreBadge.className = "smart-quiz-score";
-    scoreBadge.textContent = `Score: ${score} 🏆`;
+    scoreBadge.append(document.createTextNode(`Score: ${score}`), createQuizIcon("trophy"));
     header.append(progress, scoreBadge);
 
     const title = document.createElement("h3");
@@ -179,14 +195,24 @@ export function renderQuizWidget(container, quizData, onComplete = null) {
       button.disabled = answered;
       const letter = document.createElement("span");
       letter.className = "smart-quiz-option-letter";
-      letter.textContent = answered && index === question.answerIndex
-        ? "✅"
-        : answered && index === selectedIndex
-          ? "❌"
-          : String.fromCharCode(65 + index);
+      if (answered && index === question.answerIndex) {
+        letter.append(createQuizIcon("check"));
+      } else if (answered && index === selectedIndex) {
+        letter.append(createQuizIcon("cross"));
+      } else {
+        letter.textContent = String.fromCharCode(65 + index);
+      }
       const label = document.createElement("span");
       label.textContent = option;
       button.append(letter, label);
+      if (answered) {
+        const answerStatus = index === question.answerIndex
+          ? "Correct answer"
+          : index === selectedIndex
+            ? "Incorrect answer"
+            : "Not selected";
+        button.setAttribute("aria-label", String.fromCharCode(65 + index) + ": " + option + " - " + answerStatus);
+      }
       if (answered && index === question.answerIndex) button.classList.add("is-correct");
       if (answered && index === selectedIndex && index !== question.answerIndex) button.classList.add("is-wrong");
       button.addEventListener("click", () => {
@@ -203,7 +229,7 @@ export function renderQuizWidget(container, quizData, onComplete = null) {
     if (answered) {
       const explanation = document.createElement("p");
       explanation.className = "smart-quiz-explanation";
-      explanation.textContent = `💡 ${question.explanation}`;
+      explanation.append(createQuizIcon("bulb"), document.createTextNode(question.explanation));
       const next = document.createElement("button");
       next.type = "button";
       next.className = "smart-quiz-next";
@@ -234,13 +260,14 @@ export function renderQuizWidget(container, quizData, onComplete = null) {
     const percentage = Math.round((score / quizData.questions.length) * 100);
     const heading = document.createElement("h3");
     heading.className = "smart-quiz-final-score";
-    heading.textContent = `${score}/${quizData.questions.length} — ${percentage}% ${percentage >= 80 ? "🎉" : "💪"}`;
+    heading.textContent = `${score}/${quizData.questions.length} - ${percentage}%`;
+    heading.append(createQuizIcon(percentage >= 80 ? "trophy" : "check"));
     const message = document.createElement("p");
     message.textContent = percentage >= 80 ? "Fantastic work!" : "Nice effort — a retake will help it stick.";
     const retake = document.createElement("button");
     retake.type = "button";
     retake.className = "smart-quiz-next";
-    retake.textContent = "🔄 Retake Quiz";
+    retake.append(createQuizIcon("refresh"), document.createTextNode("Retake Quiz"));
     retake.addEventListener("click", () => {
       questionIndex = 0;
       score = 0;

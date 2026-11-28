@@ -604,6 +604,7 @@ body {
   min-height: 2.5rem;
   align-items: center;
   justify-content: center;
+  gap: 0.45rem;
   border: 0;
   border-radius: 0.75rem;
   padding: 0.5rem 0.9rem;
@@ -614,6 +615,12 @@ body {
   font-size: 0.8rem;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.games-chat-button svg {
+  width: 1rem;
+  height: 1rem;
+  flex: 0 0 auto;
 }
 
 .games-chat-button:focus-visible {
@@ -775,6 +782,26 @@ body {
 .memory-card {
   aspect-ratio: 1;
   font-size: clamp(1.5rem, 5vw, 2.5rem);
+}
+
+.memory-face-icon {
+  width: 42%;
+  height: 42%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
+}
+
+.memory-face-icon {
+  width: 42%;
+  height: 42%;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.6;
 }
 
 .memory-card[aria-pressed="false"] {
@@ -1134,6 +1161,25 @@ body {
 
 .thinking-message {
   animation: thinking-pulse 1.4s ease-in-out infinite;
+}
+
+.thinking-message::before {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  margin-right: 0.5rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  content: "";
+  vertical-align: -0.1rem;
+  animation: thinking-spin 0.7s linear infinite;
+}
+
+@keyframes thinking-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .markdown-content {

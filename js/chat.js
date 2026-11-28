@@ -1023,7 +1023,7 @@ document.addEventListener("DOMContentLoaded", () => {
     renderPromptSuggestions([]);
     addMessage(messageText, "user", "", false, image?.dataUrl);
     setSendingState(true);
-    const thinkingMessage = addMessage("StudyMate is thinking... ⚡", "assistant", "thinking-message border-indigo-200");
+    const thinkingMessage = addMessage("StudyMate is thinking...", "assistant", "thinking-message border-indigo-200");
     clearSelectedImage();
 
     try {

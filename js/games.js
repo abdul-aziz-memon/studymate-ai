@@ -53,7 +53,13 @@ document.addEventListener("DOMContentLoaded", () => {
     [0, 3, 6], [1, 4, 7], [2, 5, 8],
     [0, 4, 8], [2, 4, 6]
   ];
-  const memoryFaces = ["📚", "🚀", "🌱", "🧠"];
+  const memoryFaces = ["Book", "Rocket", "Plant", "Brain"];
+  const memoryFaceIcons = {
+    Book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5v-16ZM4 18.5A2.5 2.5 0 0 1 6.5 16H20M8 7h8M8 10h6"/>',
+    Rocket: '<path d="M14 5c2-2 4-2 5-2 0 1 0 3-2 5l-4 4-3-3 4-4ZM10 8l-3 1-3 4 5-1m5 2-1 5 4-3 1-3M8 16l-3 3m0-5-2 2 3 3 2-2"/>',
+    Plant: '<path d="M12 20v-8m0 4c-4 0-7-2-7-6 4 0 7 2 7 6Zm0-3c0-4 2-7 6-7 0 4-2 7-6 7Zm-5 7h10"/>',
+    Brain: '<path d="M12 5a3 3 0 0 0-5.8 1.1A3.5 3.5 0 0 0 5 12a3.5 3.5 0 0 0 2 5.9A3 3 0 0 0 12 19V5Zm0 0a3 3 0 0 1 5.8 1.1A3.5 3.5 0 0 1 19 12a3.5 3.5 0 0 1-2 5.9A3 3 0 0 1 12 19V5ZM8 9h2m4 0h2m-8 5h2m4 0h2"/>'
+  };
   const shuffledMemoryFaces = () => {
     const cards = [...memoryFaces, ...memoryFaces];
     for (let index = cards.length - 1; index > 0; index -= 1) {
@@ -495,11 +501,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const cards = memory.cards.map((face, index) => {
       const isVisible = memory.flipped.includes(index) || memory.matched.has(index);
       const label = isVisible ? `Card ${index + 1}, ${face}` : `Card ${index + 1}, hidden`;
+      const visibleFace = `<svg class="memory-face-icon" aria-hidden="true" viewBox="0 0 24 24">${memoryFaceIcons[face]}</svg>`;
       return `
         <button class="memory-card" type="button" data-action="flip-memory-card"
           data-card="${index}" aria-label="${label}" aria-pressed="${isVisible}"
           ${memory.matched.has(index) || memory.locked ? "disabled" : ""}>
-          ${isVisible ? face : "?"}
+          ${isVisible ? visibleFace : "?"}
         </button>
       `;
     }).join("");

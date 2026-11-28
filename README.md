@@ -1,4 +1,4 @@
-# StudyMate AI 📚🤖
+# StudyMate AI
 
 > A friendly study buddy for the “I read this paragraph three times and it still looks like ancient runes” moments.
 
@@ -28,7 +28,7 @@ AI can make mistakes, even when it sounds confident. Check important facts, calc
 | [`dashboard.html`](dashboard.html) | Personal activity, quiz totals, topics, and all-time leaderboards. |
 | [`creators.html`](creators.html) | Information about the creator. |
 
-## Deploy on Vercel ☁️
+## Deploy on Vercel
 
 ### 1. Import the repository
 
@@ -87,7 +87,7 @@ The function accepts up to 40 messages, limits user messages to 4,000 characters
 
 The deployed chat and topic-check endpoints are public. For signed-in users, chat requests include their display name and grade so Groq can personalize explanations; the grade is stored in the user's private Firestore profile and is not shown on leaderboards. Chat transcripts are saved in the current browser's local storage; they are not saved to Firestore. Each successful answer also triggers an additional Groq request in the background using up to six recent text messages and existing topic labels; image attachments are not included in this topic-check request. Only newly identified topic labels are saved to Firestore. Messages and attached images are sent to Groq to generate answers. Quiz topics, recent chat context for chat-generated quizzes, and grade context may also be sent to Groq. Generated questions, best scores, completed attempts, and cumulative correct-answer scores stay in browser storage and, for signed-in users, Firestore. Leaderboards show account display names and scores to signed-in users; scores are summaries computed in the browser from the user's activity records and are not tamper-proof. The **Delete account** option in chat settings removes the signed-in Firebase account and its Firestore profile, activity, topics, quizzes, and leaderboard entry, and clears chat transcripts and the local quiz vault from the current browser. It does not clear local chat history stored in other browsers or devices. Do not send passwords, sensitive personal information, or other private material. Check your Groq account’s usage limits and Vercel traffic controls to help prevent unexpected usage.
 
-## Project structure 🗂️
+## Project structure
 
 ```text
 studymate-ai/
@@ -151,18 +151,18 @@ studymate-ai/
 - **`js/chat.js`** handles the browser chat, prompt buttons, image preparation, and response formatting.
 - **`chat.html`** defines the chat form and message area.
 
-## Technologies 🧰
+## Technologies
 
 - HTML, CSS, and vanilla JavaScript
 - Vercel static hosting and Node.js Functions
 - Groq API for AI responses
 - Locally generated Tailwind CSS; KaTeX is loaded from a CDN on the chat page
 
-## Contributing 🤝
+## Contributing
 
 Pull requests are welcome for review. Keep changes focused, check the affected pages and Vercel Function in a deployment preview, and never include API keys or other secrets. See [`contribute.md`](contribute.md).
 
-## The creator behind the study buddy 👋
+## The creator behind the study buddy
 
 Created by **AbdulAziz Memon**.
 

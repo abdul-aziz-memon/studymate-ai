@@ -38,7 +38,13 @@ function readLocalQuizzes() {
   return parsed.filter((quiz) => (
     quiz && typeof quiz.id === "string" && validQuiz(quiz) &&
     Number.isFinite(quiz.createdAtMs) && Number.isInteger(quiz.bestScore) && quiz.bestScore >= 0 && quiz.bestScore <= quiz.questions.length
-  ));
+  )).map((quiz) => {
+    const attempts = Number.isSafeInteger(quiz.attempts) && quiz.attempts >= 0 ? quiz.attempts : 0;
+    const totalScore = Number.isSafeInteger(quiz.totalScore) && quiz.totalScore >= 0 && quiz.totalScore <= attempts * quiz.questions.length
+      ? quiz.totalScore
+      : 0;
+    return { ...quiz, attempts, totalScore };
+  });
 }
 
 function writeLocalQuizzes(quizzes) {
@@ -61,7 +67,9 @@ export async function saveAndSyncQuiz(quizObj) {
     title: quizObj.title.trim(),
     questions: quizObj.questions,
     createdAtMs: Date.now(),
-    bestScore: 0
+    bestScore: 0,
+    attempts: 0,
+    totalScore: 0
   };
   const localQuizzes = [record, ...readLocalQuizzes()];
   writeLocalQuizzes(localQuizzes);
@@ -74,7 +82,9 @@ export async function saveAndSyncQuiz(quizObj) {
         title: record.title,
         questions: record.questions,
         createdAtMs: record.createdAtMs,
-        bestScore: record.bestScore
+        bestScore: record.bestScore,
+        attempts: record.attempts,
+        totalScore: record.totalScore
       });
     }
   } catch (error) {
@@ -84,26 +94,32 @@ export async function saveAndSyncQuiz(quizObj) {
   return { quiz: record, syncError };
 }
 
-export async function updateBestScore(quiz, score) {
-  if (!Number.isInteger(score) || score < 0 || score > quiz.questions.length) return null;
+export async function recordQuizCompletion(quiz, score) {
+  if (!validQuiz(quiz)) throw new Error("This quiz is invalid and cannot be scored.");
+  if (!Number.isInteger(score) || score < 0 || score > quiz.questions.length) {
+    throw new Error("This quiz score is invalid and cannot be saved.");
+  }
   const quizzes = readLocalQuizzes();
   const saved = quizzes.find((item) => item.id === quiz.id);
-  if (!saved) return null;
-  if (score > saved.bestScore) {
-    saved.bestScore = score;
-    writeLocalQuizzes(quizzes);
-    const user = await getSignedInUser();
-    if (user) {
-      await setDoc(doc(collection(db, "users", user.uid, "quizzes"), saved.id), {
-        title: saved.title,
-        questions: saved.questions,
-        createdAtMs: saved.createdAtMs,
-        bestScore: saved.bestScore
-      });
-    }
-    dispatchVaultUpdated();
+  if (!saved) throw new Error("This quiz is no longer in your saved quiz vault.");
+
+  saved.bestScore = Math.max(saved.bestScore, score);
+  saved.attempts += 1;
+  saved.totalScore += score;
+  writeLocalQuizzes(quizzes);
+  dispatchVaultUpdated();
+  const user = await getSignedInUser();
+  if (user) {
+    await setDoc(doc(collection(db, "users", user.uid, "quizzes"), saved.id), {
+      title: saved.title,
+      questions: saved.questions,
+      createdAtMs: saved.createdAtMs,
+      bestScore: saved.bestScore,
+      attempts: saved.attempts,
+      totalScore: saved.totalScore
+    });
   }
-  return saved.bestScore;
+  return saved;
 }
 
 export async function generateQuiz(topic, context = "", studentProfile = null) {
@@ -251,10 +267,19 @@ async function loadVault() {
     const merged = new Map(local.map((quiz) => [quiz.id, quiz]));
     snapshot.docs.forEach((document) => {
       const data = document.data();
-      const record = { id: document.id, ...data };
+      const attempts = Number.isSafeInteger(data.attempts) && data.attempts >= 0 ? data.attempts : 0;
+      const totalScore = Number.isSafeInteger(data.totalScore) && data.totalScore >= 0 && data.totalScore <= attempts * 5
+        ? data.totalScore
+        : 0;
+      const record = { id: document.id, ...data, attempts, totalScore };
       if (validQuiz(record) && Number.isFinite(record.createdAtMs) && Number.isInteger(record.bestScore) && record.bestScore >= 0 && record.bestScore <= record.questions.length) {
         const cached = merged.get(record.id);
-        merged.set(record.id, cached && cached.bestScore > record.bestScore ? { ...record, bestScore: cached.bestScore } : record);
+        merged.set(record.id, cached ? {
+          ...record,
+          bestScore: Math.max(cached.bestScore, record.bestScore),
+          attempts: Math.max(cached.attempts, record.attempts),
+          totalScore: Math.max(cached.totalScore, record.totalScore)
+        } : record);
       }
     });
     const quizzes = [...merged.values()].sort((first, second) => second.createdAtMs - first.createdAtMs);
@@ -301,7 +326,7 @@ export function initializeQuizTab(studentProfile = null) {
         start.className = "smart-quiz-next";
         start.textContent = "Start quiz";
         start.addEventListener("click", () => {
-          renderQuizWidget(active, quiz, (score) => updateBestScore(quiz, score));
+          renderQuizWidget(active, quiz, (score) => recordQuizCompletion(quiz, score));
           active.scrollIntoView({ behavior: "smooth", block: "start" });
         });
         card.append(heading, details, start);
@@ -322,7 +347,7 @@ export function initializeQuizTab(studentProfile = null) {
     try {
       const quiz = await generateQuiz(topic, "", studentProfile);
       const result = await saveAndSyncQuiz(quiz);
-      renderQuizWidget(active, result.quiz, (score) => updateBestScore(result.quiz, score));
+      renderQuizWidget(active, result.quiz, (score) => recordQuizCompletion(result.quiz, score));
       topicInput.value = "";
       status.textContent = result.syncError
         ? `Quiz saved on this device. Firebase sync failed: ${result.syncError.message}`

@@ -108,11 +108,43 @@ export async function loadCoveredTopics() {
     .sort((first, second) => second.coveredAtMs - first.coveredAtMs);
 }
 
-export async function updateLeaderboardEntry(displayName, activityRecords, topics) {
+export async function loadQuizRecords() {
+  if (!db) {
+    throw new Error("Firebase is not configured, so quiz stats cannot be loaded.");
+  }
+  const user = await getSignedInUser();
+  const snapshot = await getDocs(collection(db, "users", user.uid, "quizzes"));
+  return snapshot.docs
+    .map((quiz) => {
+      const data = quiz.data();
+      return {
+        id: quiz.id,
+        attempts: Number.isSafeInteger(data.attempts) && data.attempts >= 0 ? data.attempts : 0,
+        totalScore: Number.isSafeInteger(data.totalScore) && data.totalScore >= 0 && data.totalScore <= data.attempts * 5
+          ? data.totalScore
+          : 0
+      };
+    })
+    .filter((quiz) => quiz.totalScore <= quiz.attempts * 5);
+}
+
+export function getCompletedQuizCount(quizzes) {
+  return Math.min(1000000, quizzes.reduce((total, quiz) => (
+    total + (Number.isSafeInteger(quiz.attempts) && quiz.attempts > 0 ? quiz.attempts : 0)
+  ), 0));
+}
+
+export function getSmartQuizScore(quizzes) {
+  return Math.min(1000000, quizzes.reduce((total, quiz) => (
+    total + (Number.isSafeInteger(quiz.totalScore) && quiz.totalScore > 0 ? quiz.totalScore : 0)
+  ), 0));
+}
+
+export async function updateLeaderboardEntry(displayName, activityRecords, topics, quizzes) {
   if (!db) {
     throw new Error("Firebase is not configured, so leaderboard scores cannot be saved.");
   }
-  if (!Array.isArray(activityRecords) || !Array.isArray(topics)) {
+  if (!Array.isArray(activityRecords) || !Array.isArray(topics) || !Array.isArray(quizzes)) {
     throw new Error("Leaderboard data is invalid.");
   }
 
@@ -123,11 +155,13 @@ export async function updateLeaderboardEntry(displayName, activityRecords, topic
   }
   const gameWins = activityRecords.filter((record) => record.type === "game" && record.outcome === "win").length;
   const studySeconds = getStudyTimeSeconds(activityRecords);
+  const smartQuizScore = getSmartQuizScore(quizzes);
   await setDoc(doc(db, "leaderboard", user.uid), {
     displayName: name,
     gameWins,
     topicCount: topics.length,
-    studySeconds
+    studySeconds,
+    smartQuizScore
   });
 }
 
@@ -164,7 +198,13 @@ export async function loadLeaderboardEntries() {
       && entry.topicCount <= 1000000
       && (entry.studySeconds === undefined
         || (Number.isSafeInteger(entry.studySeconds) && entry.studySeconds >= 0 && entry.studySeconds <= 100000000))
-    ));
+      && (entry.smartQuizScore === undefined
+        || (Number.isSafeInteger(entry.smartQuizScore) && entry.smartQuizScore >= 0 && entry.smartQuizScore <= 1000000))
+    ))
+    .map((entry) => ({
+      ...entry,
+      smartQuizScore: Number.isSafeInteger(entry.smartQuizScore) ? entry.smartQuizScore : 0
+    }));
 }
 
 export async function saveCoveredTopic(topicTitle, expectedUserId) {

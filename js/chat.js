@@ -1035,7 +1035,7 @@ document.addEventListener("DOMContentLoaded", () => {
         thinkingMessage.remove();
         const quizMessage = addMessage(`Here's your Smart Quiz: **${saved.quiz.title}**`, "assistant", "", true);
         quizModule.renderQuizWidget(quizMessage.lastElementChild, saved.quiz, (score) => (
-          quizModule.updateBestScore(saved.quiz, score)
+          quizModule.recordQuizCompletion(saved.quiz, score)
         ));
         if (saved.syncError) {
           topicTrackingStatus.textContent = `Quiz saved on this device. Firebase sync failed: ${saved.syncError.message}`;

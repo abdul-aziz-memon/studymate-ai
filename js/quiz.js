@@ -1,0 +1,342 @@
+import { collection, doc, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { auth, db } from "./firebase.js";
+import { getCurrentUser } from "./activity.js";
+import { SMART_QUIZ_STORAGE_KEY } from "./chat-storage.js";
+
+const quizEndpoint = "/api/quiz";
+let quizTabInitialized = false;
+
+function ensureQuizStyles() {
+  if (!document.querySelector('link[data-smart-quiz-styles]')) {
+    const stylesheet = document.createElement("link");
+    stylesheet.rel = "stylesheet";
+    stylesheet.href = "css/quiz.css";
+    stylesheet.dataset.smartQuizStyles = "true";
+    document.head.append(stylesheet);
+  }
+}
+
+function validQuiz(quiz) {
+  return Boolean(
+    quiz && typeof quiz.title === "string" && quiz.title.trim() && quiz.title.trim().length <= 120 &&
+    Array.isArray(quiz.questions) && quiz.questions.length === 5 && quiz.questions.every((question) => (
+      question && typeof question.q === "string" && question.q.trim() && question.q.length <= 500 &&
+      Array.isArray(question.options) && question.options.length === 4 &&
+      question.options.every((option) => typeof option === "string" && option.trim() && option.length <= 200) &&
+      new Set(question.options.map((option) => option.trim().toLocaleLowerCase())).size === 4 &&
+      Number.isInteger(question.answerIndex) && question.answerIndex >= 0 && question.answerIndex < 4 &&
+      typeof question.explanation === "string" && question.explanation.trim() && question.explanation.length <= 1000
+    ))
+  );
+}
+
+function readLocalQuizzes() {
+  const saved = localStorage.getItem(SMART_QUIZ_STORAGE_KEY);
+  if (!saved) return [];
+  const parsed = JSON.parse(saved);
+  if (!Array.isArray(parsed)) throw new Error("Your saved quizzes have an invalid format.");
+  return parsed.filter((quiz) => (
+    quiz && typeof quiz.id === "string" && validQuiz(quiz) &&
+    Number.isFinite(quiz.createdAtMs) && Number.isInteger(quiz.bestScore) && quiz.bestScore >= 0 && quiz.bestScore <= quiz.questions.length
+  ));
+}
+
+function writeLocalQuizzes(quizzes) {
+  localStorage.setItem(SMART_QUIZ_STORAGE_KEY, JSON.stringify(quizzes));
+}
+
+async function getSignedInUser() {
+  if (!auth || !db) return null;
+  return getCurrentUser();
+}
+
+function dispatchVaultUpdated() {
+  document.dispatchEvent(new CustomEvent("studymate:quiz-saved"));
+}
+
+export async function saveAndSyncQuiz(quizObj) {
+  if (!validQuiz(quizObj)) throw new Error("This quiz is incomplete and cannot be saved.");
+  const record = {
+    id: crypto.randomUUID(),
+    title: quizObj.title.trim(),
+    questions: quizObj.questions,
+    createdAtMs: Date.now(),
+    bestScore: 0
+  };
+  const localQuizzes = [record, ...readLocalQuizzes()];
+  writeLocalQuizzes(localQuizzes);
+
+  let syncError = null;
+  try {
+    const user = await getSignedInUser();
+    if (user) {
+      await setDoc(doc(collection(db, "users", user.uid, "quizzes"), record.id), {
+        title: record.title,
+        questions: record.questions,
+        createdAtMs: record.createdAtMs,
+        bestScore: record.bestScore
+      });
+    }
+  } catch (error) {
+    syncError = error;
+  }
+  dispatchVaultUpdated();
+  return { quiz: record, syncError };
+}
+
+export async function updateBestScore(quiz, score) {
+  if (!Number.isInteger(score) || score < 0 || score > quiz.questions.length) return null;
+  const quizzes = readLocalQuizzes();
+  const saved = quizzes.find((item) => item.id === quiz.id);
+  if (!saved) return null;
+  if (score > saved.bestScore) {
+    saved.bestScore = score;
+    writeLocalQuizzes(quizzes);
+    const user = await getSignedInUser();
+    if (user) {
+      await setDoc(doc(collection(db, "users", user.uid, "quizzes"), saved.id), {
+        title: saved.title,
+        questions: saved.questions,
+        createdAtMs: saved.createdAtMs,
+        bestScore: saved.bestScore
+      });
+    }
+    dispatchVaultUpdated();
+  }
+  return saved.bestScore;
+}
+
+export async function generateQuiz(topic, context = "", studentProfile = null) {
+  const response = await fetch(quizEndpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      topic,
+      context: context.slice(-6000),
+      ...(studentProfile ? { studentProfile } : {})
+    })
+  });
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("StudyMate returned an unreadable quiz response. Please try again.");
+  }
+  if (!response.ok) throw new Error(data?.error || "StudyMate could not create a quiz right now.");
+  if (!validQuiz(data) || data.questions.length !== 5) {
+    throw new Error("StudyMate returned an incomplete quiz. Please try again.");
+  }
+  return data;
+}
+
+export function renderQuizWidget(container, quizData, onComplete = null) {
+  ensureQuizStyles();
+  if (!validQuiz(quizData)) throw new Error("This quiz cannot be displayed because its content is incomplete.");
+  container.classList.add("smart-quiz-widget");
+  let questionIndex = 0;
+  let score = 0;
+  let answered = false;
+  let selectedIndex = -1;
+  let completionSaved = false;
+
+  function render() {
+    container.replaceChildren();
+    const question = quizData.questions[questionIndex];
+    const header = document.createElement("div");
+    header.className = "smart-quiz-progress";
+    const progress = document.createElement("span");
+    progress.textContent = `Question ${questionIndex + 1} of ${quizData.questions.length}`;
+    const scoreBadge = document.createElement("span");
+    scoreBadge.className = "smart-quiz-score";
+    scoreBadge.textContent = `Score: ${score} 🏆`;
+    header.append(progress, scoreBadge);
+
+    const title = document.createElement("h3");
+    title.className = "smart-quiz-question";
+    title.textContent = question.q;
+    const options = document.createElement("div");
+    options.className = "smart-quiz-options";
+    question.options.forEach((option, index) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "smart-quiz-option";
+      button.disabled = answered;
+      const letter = document.createElement("span");
+      letter.className = "smart-quiz-option-letter";
+      letter.textContent = answered && index === question.answerIndex
+        ? "✅"
+        : answered && index === selectedIndex
+          ? "❌"
+          : String.fromCharCode(65 + index);
+      const label = document.createElement("span");
+      label.textContent = option;
+      button.append(letter, label);
+      if (answered && index === question.answerIndex) button.classList.add("is-correct");
+      if (answered && index === selectedIndex && index !== question.answerIndex) button.classList.add("is-wrong");
+      button.addEventListener("click", () => {
+        if (answered) return;
+        answered = true;
+        selectedIndex = index;
+        if (index === question.answerIndex) score += 1;
+        render();
+      });
+      options.append(button);
+    });
+    container.append(header, title, options);
+
+    if (answered) {
+      const explanation = document.createElement("p");
+      explanation.className = "smart-quiz-explanation";
+      explanation.textContent = `💡 ${question.explanation}`;
+      const next = document.createElement("button");
+      next.type = "button";
+      next.className = "smart-quiz-next";
+      next.textContent = questionIndex === quizData.questions.length - 1 ? "Finish quiz" : "Next question";
+      next.addEventListener("click", () => {
+        if (questionIndex < quizData.questions.length - 1) {
+          questionIndex += 1;
+          answered = false;
+          selectedIndex = -1;
+          render();
+          return;
+        }
+        renderFinalScore();
+        if (!completionSaved && onComplete) {
+          completionSaved = true;
+          Promise.resolve(onComplete(score)).catch((error) => {
+            const status = container.querySelector(".smart-quiz-save-error");
+            if (status) status.textContent = `Score could not be synced: ${error.message}`;
+          });
+        }
+      });
+      container.append(explanation, next);
+    }
+  }
+
+  function renderFinalScore() {
+    container.replaceChildren();
+    const percentage = Math.round((score / quizData.questions.length) * 100);
+    const heading = document.createElement("h3");
+    heading.className = "smart-quiz-final-score";
+    heading.textContent = `${score}/${quizData.questions.length} — ${percentage}% ${percentage >= 80 ? "🎉" : "💪"}`;
+    const message = document.createElement("p");
+    message.textContent = percentage >= 80 ? "Fantastic work!" : "Nice effort — a retake will help it stick.";
+    const retake = document.createElement("button");
+    retake.type = "button";
+    retake.className = "smart-quiz-next";
+    retake.textContent = "🔄 Retake Quiz";
+    retake.addEventListener("click", () => {
+      questionIndex = 0;
+      score = 0;
+      answered = false;
+      selectedIndex = -1;
+      completionSaved = false;
+      render();
+    });
+    const error = document.createElement("p");
+    error.className = "smart-quiz-save-error";
+    error.setAttribute("role", "status");
+    container.append(heading, message, retake, error);
+  }
+
+  render();
+}
+
+async function loadVault() {
+  const local = readLocalQuizzes();
+  try {
+    const user = await getSignedInUser();
+    if (!user) return local;
+    const snapshot = await getDocs(collection(db, "users", user.uid, "quizzes"));
+    const merged = new Map(local.map((quiz) => [quiz.id, quiz]));
+    snapshot.docs.forEach((document) => {
+      const data = document.data();
+      const record = { id: document.id, ...data };
+      if (validQuiz(record) && Number.isFinite(record.createdAtMs) && Number.isInteger(record.bestScore) && record.bestScore >= 0 && record.bestScore <= record.questions.length) {
+        const cached = merged.get(record.id);
+        merged.set(record.id, cached && cached.bestScore > record.bestScore ? { ...record, bestScore: cached.bestScore } : record);
+      }
+    });
+    const quizzes = [...merged.values()].sort((first, second) => second.createdAtMs - first.createdAtMs);
+    writeLocalQuizzes(quizzes);
+    return quizzes;
+  } catch (error) {
+    const status = document.getElementById("smart-quiz-status");
+    if (status) status.textContent = `Firebase sync unavailable; showing device-saved quizzes. ${error.message}`;
+    return local;
+  }
+}
+
+export function initializeQuizTab(studentProfile = null) {
+  if (quizTabInitialized) return;
+  const form = document.getElementById("smart-quiz-form");
+  const topicInput = document.getElementById("smart-quiz-topic");
+  const status = document.getElementById("smart-quiz-status");
+  const list = document.getElementById("smart-quiz-list");
+  const active = document.getElementById("smart-quiz-active");
+  if (!form || !topicInput || !status || !list || !active) return;
+  quizTabInitialized = true;
+  ensureQuizStyles();
+
+  async function refreshList() {
+    try {
+      const quizzes = await loadVault();
+      list.replaceChildren();
+      if (!quizzes.length) {
+        const empty = document.createElement("p");
+        empty.className = "smart-quiz-empty";
+        empty.textContent = "Your generated quizzes will be saved here for revision.";
+        list.append(empty);
+        return;
+      }
+      quizzes.forEach((quiz) => {
+        const card = document.createElement("article");
+        card.className = "smart-quiz-vault-card";
+        const heading = document.createElement("h3");
+        heading.textContent = quiz.title;
+        const details = document.createElement("p");
+        details.textContent = `${quiz.questions.length} questions · Best score ${quiz.bestScore}/${quiz.questions.length}`;
+        const start = document.createElement("button");
+        start.type = "button";
+        start.className = "smart-quiz-next";
+        start.textContent = "Start quiz";
+        start.addEventListener("click", () => {
+          renderQuizWidget(active, quiz, (score) => updateBestScore(quiz, score));
+          active.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        card.append(heading, details, start);
+        list.append(card);
+      });
+    } catch (error) {
+      status.textContent = `Saved quizzes could not be loaded: ${error.message}`;
+    }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const topic = topicInput.value.trim();
+    if (!topic) return;
+    const submit = form.querySelector("button[type='submit']");
+    submit.disabled = true;
+    status.textContent = "Creating your quiz...";
+    try {
+      const quiz = await generateQuiz(topic, "", studentProfile);
+      const result = await saveAndSyncQuiz(quiz);
+      renderQuizWidget(active, result.quiz, (score) => updateBestScore(result.quiz, score));
+      topicInput.value = "";
+      status.textContent = result.syncError
+        ? `Quiz saved on this device. Firebase sync failed: ${result.syncError.message}`
+        : "Quiz saved to your Smart Quiz vault.";
+    } catch (error) {
+      status.textContent = error.message || "Could not create or save your quiz.";
+    } finally {
+      submit.disabled = false;
+    }
+  });
+
+  document.addEventListener("studymate:quiz-saved", refreshList);
+  document.addEventListener("studymate:show-view", (event) => {
+    if (event.detail === "quizzes") refreshList();
+  });
+  refreshList();
+}

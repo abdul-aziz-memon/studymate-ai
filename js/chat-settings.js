@@ -10,7 +10,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { collection, deleteDoc, doc, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { auth, db } from "./firebase.js";
-import { CHAT_HISTORY_STORAGE_KEY } from "./chat-storage.js";
+import { CHAT_HISTORY_STORAGE_KEY, SMART_QUIZ_STORAGE_KEY } from "./chat-storage.js";
 import { getUserProfile, isCompleteUserProfile, saveUserProfile } from "./user-profile.js";
 
 const settingsNotice = document.getElementById("settings-account-notice");
@@ -60,10 +60,10 @@ function getAccountDeletionError(error, stage) {
     return `Your saved StudyMate data was deleted, but the sign-in account could not be removed: ${getErrorMessage(error)}`;
   }
   if (stage === "local") {
-    return `This browser's saved chats could not be cleared, so your account was not deleted: ${error.message || getErrorMessage(error)}`;
+    return `This browser's saved chats and quizzes could not be cleared, so your account was not deleted: ${error.message || getErrorMessage(error)}`;
   }
   if (stage === "cloud") {
-    return `Could not delete all cloud data. This browser's saved chats have already been cleared, and some cloud records may already have been deleted. Please retry: ${error.message || getErrorMessage(error)}`;
+    return `Could not delete all cloud data. This browser's saved chats and quizzes have already been cleared, and some cloud records may already have been deleted. Please retry: ${error.message || getErrorMessage(error)}`;
   }
   return getErrorMessage(error);
 }
@@ -215,13 +215,15 @@ deleteAccountForm.addEventListener("submit", async (event) => {
 
     stage = "local";
     localStorage.removeItem(CHAT_HISTORY_STORAGE_KEY);
+    localStorage.removeItem(SMART_QUIZ_STORAGE_KEY);
 
     stage = "cloud";
-    const [activitySnapshot, topicsSnapshot] = await Promise.all([
+    const [activitySnapshot, topicsSnapshot, quizzesSnapshot] = await Promise.all([
       getDocs(collection(db, "users", user.uid, "activity")),
-      getDocs(collection(db, "users", user.uid, "topics"))
+      getDocs(collection(db, "users", user.uid, "topics")),
+      getDocs(collection(db, "users", user.uid, "quizzes"))
     ]);
-    const records = [...activitySnapshot.docs, ...topicsSnapshot.docs];
+    const records = [...activitySnapshot.docs, ...topicsSnapshot.docs, ...quizzesSnapshot.docs];
     for (let index = 0; index < records.length; index += 20) {
       await Promise.all(records.slice(index, index + 20).map((record) => deleteDoc(record.ref)));
     }

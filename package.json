@@ -6,7 +6,8 @@
     "build:homepage-css": "node scripts/build-homepage-css.js",
     "watch:css": "tailwindcss -i ./css/tailwind.input.css -o ./css/tailwind.css --watch",
     "test:topics": "node --test tests/topic-api.test.js",
-    "test:chat": "node --test tests/chat-api.test.js"
+    "test:chat": "node --test tests/chat-api.test.js",
+    "test:quiz": "node --test tests/quiz-api.test.js"
   },
   "devDependencies": {
     "tailwindcss": "^3.4.17"

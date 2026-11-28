@@ -1,0 +1,38 @@
+.smart-quiz-widget { display: grid; gap: .85rem; margin-top: .75rem; color: #1e293b; white-space: normal; }
+.smart-quiz-progress { display: flex; justify-content: space-between; align-items: center; gap: .75rem; color: #64748b; font-size: .75rem; font-weight: 700; }
+.smart-quiz-score { border-radius: 999px; padding: .3rem .6rem; background: #eef2ff; color: #4338ca; }
+.smart-quiz-question { margin: 0; color: #0f172a; font-size: 1rem; font-weight: 750; line-height: 1.5; }
+.smart-quiz-options { display: grid; gap: .5rem; }
+.smart-quiz-option { display: flex; align-items: center; gap: .7rem; width: 100%; padding: .7rem .8rem; border: 1px solid #dbe3ef; border-radius: .8rem; background: #fff; color: #334155; cursor: pointer; text-align: left; transition: border-color .15s, background .15s, transform .15s; }
+.smart-quiz-option:hover:not(:disabled) { transform: translateY(-1px); border-color: #818cf8; background: #f8faff; }
+.smart-quiz-option:focus-visible, .smart-quiz-next:focus-visible { outline: 3px solid #a5b4fc; outline-offset: 2px; }
+.smart-quiz-option:disabled { cursor: default; }
+.smart-quiz-option-letter { display: grid; width: 1.7rem; height: 1.7rem; flex: 0 0 auto; place-items: center; border-radius: .55rem; background: #f1f5f9; color: #475569; font-size: .75rem; font-weight: 800; }
+.smart-quiz-option.is-correct { border-color: #22c55e; background: #dcfce7; color: #166534; }
+.smart-quiz-option.is-correct .smart-quiz-option-letter { background: #22c55e; color: white; }
+.smart-quiz-option.is-wrong { border-color: #f87171; background: #fee2e2; color: #991b1b; }
+.smart-quiz-option.is-wrong .smart-quiz-option-letter { background: #ef4444; color: white; }
+.smart-quiz-explanation { animation: smart-quiz-reveal .2s ease-out; }
+@keyframes smart-quiz-reveal { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+.smart-quiz-explanation { margin: 0; padding: .75rem; border-left: 3px solid #818cf8; border-radius: .3rem .7rem .7rem .3rem; background: #eef2ff; color: #3730a3; font-size: .85rem; line-height: 1.55; }
+.smart-quiz-next { justify-self: start; padding: .65rem .9rem; border: 0; border-radius: .7rem; background: #4f46e5; color: white; cursor: pointer; font-size: .82rem; font-weight: 700; }
+.smart-quiz-next:hover { background: #4338ca; }
+.smart-quiz-final-score { margin: .2rem 0 0; color: #312e81; font-size: 1.35rem; font-weight: 800; }
+.smart-quiz-final-score + p { margin: 0; color: #64748b; }
+.smart-quiz-save-error { margin: 0; color: #b91c1c; font-size: .8rem; }
+.smart-quiz-page { overflow: auto; padding: clamp(1rem, 4vw, 2.5rem); }
+.smart-quiz-page-inner { width: min(100%, 900px); margin: 0 auto; }
+.smart-quiz-heading { margin: 0; color: #0f172a; font-size: clamp(1.7rem, 4vw, 2.3rem); font-weight: 800; }
+.smart-quiz-description { margin: .4rem 0 1.25rem; color: #64748b; }
+.smart-quiz-form { display: flex; gap: .65rem; margin-bottom: .5rem; }
+.smart-quiz-form input { min-width: 0; flex: 1; padding: .8rem .9rem; border: 1px solid #cbd5e1; border-radius: .8rem; background: white; color: #0f172a; }
+.smart-quiz-form input:focus { outline: 3px solid #c7d2fe; border-color: #6366f1; }
+.smart-quiz-status { min-height: 1.4rem; margin: .35rem 0 .75rem; color: #475569; font-size: .85rem; }
+.smart-quiz-active { margin: 1rem 0 2rem; padding: clamp(.85rem, 3vw, 1.25rem); border: 1px solid #e2e8f0; border-radius: 1rem; background: white; box-shadow: 0 8px 24px #0f172a0b; }
+.smart-quiz-vault-heading { margin: 1.5rem 0 .75rem; color: #1e293b; font-size: 1.1rem; font-weight: 750; }
+.smart-quiz-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: .75rem; }
+.smart-quiz-vault-card { display: grid; align-content: start; gap: .55rem; padding: 1rem; border: 1px solid #e2e8f0; border-radius: .9rem; background: white; }
+.smart-quiz-vault-card h3 { margin: 0; color: #1e293b; font-size: .95rem; font-weight: 750; }
+.smart-quiz-vault-card p, .smart-quiz-empty { margin: 0; color: #64748b; font-size: .8rem; }
+.smart-quiz-page .smart-quiz-next { width: fit-content; }
+@media (max-width: 520px) { .smart-quiz-form { flex-direction: column; } .smart-quiz-form .smart-quiz-next { width: 100%; } }

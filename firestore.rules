@@ -51,6 +51,20 @@ service cloud.firestore {
         && data.coveredAtMs is int;
     }
 
+    function validQuiz(data) {
+      return data.keys().hasOnly(['title', 'questions', 'createdAtMs', 'bestScore'])
+        && data.keys().hasAll(['title', 'questions', 'createdAtMs', 'bestScore'])
+        && data.title is string
+        && data.title.size() > 0
+        && data.title.size() <= 120
+        && data.questions is list
+        && data.questions.size() == 5
+        && data.createdAtMs is int
+        && data.bestScore is int
+        && data.bestScore >= 0
+        && data.bestScore <= data.questions.size();
+    }
+
     function validLeaderboardEntry(data) {
       return data.keys().hasOnly(['displayName', 'gameWins', 'topicCount', 'studySeconds'])
         && data.keys().hasAll(['displayName', 'gameWins', 'topicCount', 'studySeconds'])
@@ -101,6 +115,12 @@ service cloud.firestore {
       allow read, delete: if ownsActivity(userId);
       allow create, update: if ownsActivity(userId)
         && validCoveredTopic(request.resource.data);
+    }
+
+    match /users/{userId}/quizzes/{quizId} {
+      allow read, delete: if ownsActivity(userId);
+      allow create, update: if ownsActivity(userId)
+        && validQuiz(request.resource.data);
     }
 
     match /leaderboard/{userId} {

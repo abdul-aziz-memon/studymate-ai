@@ -14,6 +14,7 @@ StudyMate AI helps students explore tricky topics with clear, encouraging explan
 - Keep recent messages in the current browser session for follow-up questions.
 - Track newly covered study topics on signed-in users' dashboards.
 - Provide sample questions to help start a study session.
+- Generate interactive Smart Quizzes in chat or the Quiz tab, with saved progress for revision.
 
 AI can make mistakes, even when it sounds confident. Check important facts, calculations, and citations against your course materials.
 
@@ -22,7 +23,7 @@ AI can make mistakes, even when it sounds confident. Check important facts, calc
 | Page | Purpose |
 | --- | --- |
 | [`index.html`](index.html) | Project introduction and links to the app. |
-| [`chat.html`](chat.html) | Study chat, image attachment, and formatted answers. |
+| [`chat.html`](chat.html) | Study chat, image attachment, formatted answers, and the Smart Quiz tab. |
 | [`account.html`](account.html) | Required display-name and grade setup for signed-in users. |
 | [`dashboard.html`](dashboard.html) | Personal activity, topics, and all-time leaderboards. |
 | [`creators.html`](creators.html) | Information about the creator. |
@@ -51,7 +52,7 @@ The function reads `process.env.GROQ_API_KEY` directly. It does not read `.env` 
 
 ### Enable Firestore activity tracking
 
-Create a Cloud Firestore database in the Firebase console and publish the rules in [`firestore.rules`](firestore.rules). The rules let signed-in users access only their own profile at `users/{userId}`, activity records under `users/{userId}/activity`, and topic labels under `users/{userId}/topics`. Signed-in users can read the summary documents in `leaderboard` to see all-time rankings; each user can write only their own summary, which is refreshed when they open the dashboard. Activity records store game results and timing, plus chat message counts and timing; chat text and attached images are not included. Topic labels are saved for signed-in users and shown on their dashboard. Guest chats are not tracked.
+Create a Cloud Firestore database in the Firebase console and publish the rules in [`firestore.rules`](firestore.rules). The rules let signed-in users access only their own profile at `users/{userId}`, activity records under `users/{userId}/activity`, topic labels under `users/{userId}/topics`, and saved quizzes under `users/{userId}/quizzes`. Signed-in users can read the summary documents in `leaderboard` to see all-time rankings; each user can write only their own summary, which is refreshed when they open the dashboard. Activity records store game results and timing, plus chat message counts and timing; chat text and attached images are not included. Topic labels are saved for signed-in users and shown on their dashboard. Guest chats are not tracked.
 
 ### 3. Deploy the current commit
 
@@ -62,6 +63,7 @@ Push the changes to the Git branch connected to Vercel, then wait for a **new de
 - Open the new deployment and verify the homepage loads.
 - Open `/api/chat` in a browser. A `405` response saying “Use POST to send a chat message” is expected for a browser GET; it confirms Vercel routed the request to the function.
 - Open `/api/topics` in a browser. A `405` response saying “Use POST to check a study topic” is expected for a browser GET.
+- Open `/api/quiz` in a browser. A `405` response saying “Use POST to create a quiz” is expected for a browser GET.
 - Try a question in the chat. If the function responds that `GROQ_API_KEY` is not configured, check that the variable was saved for that deployment’s environment and redeploy.
 
 If you still see a message saying requests are only accepted from this computer, you are not receiving this version of the code. That response came from the removed local server. In Vercel, check **Deployments** and confirm the URL points to the latest deployment built from the commit containing `api/chat.js` and `vercel.json`. Also confirm the project’s Root Directory is correct and that the deployment succeeded.
@@ -76,12 +78,14 @@ If you still see a message saying requests are only accepted from this computer,
 6. After a successful reply, `js/chat.js` starts a background topic check through `POST /api/topics` for signed-in users.
 7. `api/topics.js` validates the request, and `lib/topic-api.js` asks Groq to match the conversation to an existing topic or return a new concise label.
 8. `js/activity.js` saves only new topic labels and signed-in users' game/chat activity to their private Firestore records.
+9. `js/quiz.js` loads on demand for the chat Quick Quiz action or Smart Quiz tab; both use `POST /api/quiz` and the same interactive quiz widget.
+10. `lib/quiz-api.js` asks Groq for exactly five JSON questions and validates the response. Quizzes are saved in browser storage and, when signed in, `users/{userId}/quizzes` in Firestore.
 
 The function accepts up to 40 messages, limits user messages to 4,000 characters and assistant history messages to 16,000 characters, and validates image uploads. Images are limited to 4 MB and supported formats are PNG, JPEG, and WebP. The function is configured for a maximum duration of 60 seconds, subject to the project’s Vercel plan limits.
 
 ### Privacy and usage
 
-The deployed chat and topic-check endpoints are public. For signed-in users, chat requests include their display name and grade so Groq can personalize explanations; the grade is stored in the user's private Firestore profile and is not shown on leaderboards. Chat transcripts are saved in the current browser's local storage; they are not saved to Firestore. Each successful answer also triggers an additional Groq request in the background using up to six recent text messages and existing topic labels; image attachments are not included in this topic-check request. Only newly identified topic labels are saved to Firestore. Messages and attached images are sent to Groq to generate answers. Leaderboards show account display names and scores to signed-in users; scores are summaries computed in the browser from the user's activity records and are not tamper-proof. The **Delete account** option in chat settings removes the signed-in Firebase account and its Firestore profile, activity, topics, and leaderboard entry, and clears chat transcripts from the current browser. It does not clear local chat history stored in other browsers or devices. Do not send passwords, sensitive personal information, or other private material. Check your Groq account’s usage limits and Vercel traffic controls to help prevent unexpected usage.
+The deployed chat and topic-check endpoints are public. For signed-in users, chat requests include their display name and grade so Groq can personalize explanations; the grade is stored in the user's private Firestore profile and is not shown on leaderboards. Chat transcripts are saved in the current browser's local storage; they are not saved to Firestore. Each successful answer also triggers an additional Groq request in the background using up to six recent text messages and existing topic labels; image attachments are not included in this topic-check request. Only newly identified topic labels are saved to Firestore. Messages and attached images are sent to Groq to generate answers. Quiz topics, recent chat context for chat-generated quizzes, and grade context may also be sent to Groq. Generated questions and best scores stay in browser storage and, for signed-in users, Firestore. Leaderboards show account display names and scores to signed-in users; scores are summaries computed in the browser from the user's activity records and are not tamper-proof. The **Delete account** option in chat settings removes the signed-in Firebase account and its Firestore profile, activity, topics, quizzes, and leaderboard entry, and clears chat transcripts and the local quiz vault from the current browser. It does not clear local chat history stored in other browsers or devices. Do not send passwords, sensitive personal information, or other private material. Check your Groq account’s usage limits and Vercel traffic controls to help prevent unexpected usage.
 
 ## Project structure 🗂️
 
@@ -93,13 +97,16 @@ studymate-ai/
 ├── creators.html        # Creator information
 ├── api/
 │   ├── chat.js          # Vercel serverless endpoint: POST /api/chat
-│   └── topics.js        # Background topic classification endpoint
+│   ├── topics.js        # Background topic classification endpoint
+│   └── quiz.js          # Smart Quiz generation endpoint
 ├── firestore.rules      # Firestore rules for private user activity
 ├── tests/
-│   └── topic-api.test.js # Topic API validation and response tests
+│   ├── topic-api.test.js # Topic API validation and response tests
+│   └── quiz-api.test.js  # Quiz API validation and response tests
 ├── lib/
 │   ├── chat-api.js      # Chat validation and Groq request handling
-│   └── topic-api.js     # Topic validation and classification
+│   ├── topic-api.js     # Topic validation and classification
+│   └── quiz-api.js      # Quiz validation and Groq request handling
 ├── vercel.json          # Vercel Function configuration
 ├── contribute.md        # Contribution guidelines
 ├── LICENSE              # Project license
@@ -107,6 +114,7 @@ studymate-ai/
 │   ├── homepage.bundle.css # Combined landing-page styles
 │   ├── homepage.css     # Landing page styles
 │   ├── chat.css         # Chat and answer styles
+│   ├── quiz.css         # Lazily loaded quiz widget and tab styles
 │   ├── dashboard.css    # Dashboard, topic list, and activity-history styles
 │   ├── creators.css     # Creators page styles
 │   └── themes.css       # Shared theme styles and controls
@@ -115,6 +123,7 @@ studymate-ai/
     ├── user-profile.js  # Private display-name and grade profile
     ├── account.js       # Required profile setup flow
     ├── chat.js          # Chat UI, image preparation, and background topic checks
+    ├── quiz.js          # Shared lazy-loaded quiz widget and Firestore vault
     ├── chat-storage.js  # Shared browser chat-history storage key
     ├── dashboard.js     # Firebase-backed activity and leaderboard dashboard
     ├── firebase.js      # Shared Firebase Auth and Firestore setup
@@ -126,14 +135,18 @@ studymate-ai/
 
 - **`api/chat.js`** is the Vercel Function. It accepts JSON `POST` requests at `/api/chat` and returns JSON responses.
 - **`api/topics.js`** accepts background topic-classification requests for signed-in chat users.
+- **`api/quiz.js`** accepts quiz-generation requests for the chat and Smart Quiz tab.
 - **`lib/chat-api.js`** holds the chat validation, Groq API request, and upstream error handling shared by the function.
 - **`lib/topic-api.js`** validates topic-check requests and asks Groq to identify or match a study topic.
+- **`lib/quiz-api.js`** validates strict five-question JSON responses from Groq.
 - **`js/activity.js`** stores signed-in users' topic labels, game results, and chat counts/timing in Firestore.
 - **`js/user-profile.js`** stores and validates each user's private display name and Grade 1–12 profile.
 - **`account.html`** and **`js/account.js`** provide required profile setup for new accounts and existing accounts missing profile data.
 - **`js/dashboard.js`** refreshes each signed-in user's all-time leaderboard summary and renders the games and topics rankings.
-- **`firestore.rules`** restricts activity and topic access to each record's owning Firebase user.
+- **`js/quiz.js`** provides the shared interactive quiz UI and syncs the saved quiz vault to the signed-in user's Firestore collection.
+- **`firestore.rules`** restricts activity, topic, and quiz access to each record's owning Firebase user.
 - **`tests/topic-api.test.js`** covers topic request validation and model-response parsing; run it with `npm run test:topics`.
+- **`tests/quiz-api.test.js`** covers quiz request validation and model-response parsing; run it with `npm run test:quiz`.
 - **`vercel.json`** configures the chat function’s maximum duration.
 - **`js/chat.js`** handles the browser chat, prompt buttons, image preparation, and response formatting.
 - **`chat.html`** defines the chat form and message area.

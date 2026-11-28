@@ -2,6 +2,21 @@ import { isCompleteUserProfile, loadCurrentUserProfile } from "./user-profile.js
 import { CHAT_HISTORY_STORAGE_KEY } from "./chat-storage.js";
 
 const chatEndpoint = "/api/chat";
+let quizModulePromise = null;
+
+function loadQuizModule() {
+  if (!quizModulePromise) quizModulePromise = import("./quiz.js");
+  return quizModulePromise;
+}
+
+function isQuizPrompt(text) {
+  return /\b(?:quiz me|make (?:me )?(?:a )?quiz|give me (?:a )?quiz|create (?:a )?quiz|test me(?: on)?)\b/i.test(text);
+}
+
+function getQuizTopic(text) {
+  const match = text.match(/\b(?:on|about)\s+(.+)$/i);
+  return match?.[1].trim().slice(0, 200) || "the topic discussed in this conversation";
+}
 const activityApiPromise = import("./activity.js").then(
   (activity) => ({ activity }),
   (error) => ({ error })
@@ -45,6 +60,7 @@ async function saveActivityRecord(activityId, record) {
 document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("chat-form");
   const chatInput = document.getElementById("chat-input");
+  const quickQuizButton = document.getElementById("quick-quiz-button");
   const imageInput = document.getElementById("image-input");
   const imageButton = document.getElementById("image-button");
   const imagePreview = document.getElementById("image-preview");
@@ -1002,6 +1018,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     const messageText = question || (image ? "Please analyze this image." : "");
+    const quizRequest = !image && isQuizPrompt(messageText);
     chatEmptyState.hidden = true;
     renderPromptSuggestions([]);
     addMessage(messageText, "user", "", false, image?.dataUrl);
@@ -1010,6 +1027,30 @@ document.addEventListener("DOMContentLoaded", () => {
     clearSelectedImage();
 
     try {
+      if (quizRequest) {
+        const quizModule = await loadQuizModule();
+        const context = conversation.slice(-10).map((message) => `${message.role}: ${message.content}`).join("\n");
+        const quiz = await quizModule.generateQuiz(getQuizTopic(messageText), context, studentProfile);
+        const saved = await quizModule.saveAndSyncQuiz(quiz);
+        thinkingMessage.remove();
+        const quizMessage = addMessage(`Here's your Smart Quiz: **${saved.quiz.title}**`, "assistant", "", true);
+        quizModule.renderQuizWidget(quizMessage.lastElementChild, saved.quiz, (score) => (
+          quizModule.updateBestScore(saved.quiz, score)
+        ));
+        if (saved.syncError) {
+          topicTrackingStatus.textContent = `Quiz saved on this device. Firebase sync failed: ${saved.syncError.message}`;
+        }
+        conversation.push(
+          { role: "user", content: messageText },
+          { role: "assistant", content: `Smart Quiz created: ${saved.quiz.title}` }
+        );
+        if (conversation.length > 38) conversation.splice(0, conversation.length - 38);
+        renderPromptSuggestions([]);
+        saveActiveConversation(messageText);
+        messagesAnswered += 1;
+        setActivityConversation(activeChatId);
+        return;
+      }
       const knownTopics = await getTopicsForChatRequest();
       if (topicContextLoadError) {
         setTopicTrackingStatus(`Could not load existing topics: ${topicContextLoadError.message}`);
@@ -1134,6 +1175,12 @@ document.addEventListener("DOMContentLoaded", () => {
   removeImageButton.addEventListener("click", clearSelectedImage);
 
   newChatButton.addEventListener("click", createNewChat);
+  quickQuizButton.addEventListener("click", () => {
+    if (isSending) return;
+    messagesSent += 1;
+    saveChatActivity();
+    sendQuestion("Quiz me on general science");
+  });
 
   sidebarToggleButton.addEventListener("click", () => {
     setSidebarOpen(workspace.classList.contains("sidebar-closed"));
@@ -1162,6 +1209,15 @@ document.addEventListener("DOMContentLoaded", () => {
   document.addEventListener("studymate:show-view", (event) => {
     activityView = event.detail;
     updateChatActivityState();
+    if (event.detail === "quizzes") {
+      loadQuizModule().then(async (quizModule) => {
+        await profileReady;
+        quizModule.initializeQuizTab(studentProfile);
+      }).catch((error) => {
+        const status = document.getElementById("smart-quiz-status");
+        if (status) status.textContent = `Smart Quiz could not load: ${error.message}`;
+      });
+    }
   });
   document.addEventListener("visibilitychange", updateChatActivityState);
   window.addEventListener("beforeunload", saveChatActivity);

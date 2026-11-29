@@ -1056,9 +1056,13 @@ body {
   opacity: 0.6;
 }
 
-.chat-composer-box > input[type="text"] {
+.chat-composer-box > textarea {
   min-width: 0;
+  min-height: 2.5rem;
+  max-height: 9rem;
   flex: 1;
+  overflow-y: auto;
+  resize: none;
   border: 0;
   outline: 0;
   background: transparent;
@@ -1066,9 +1070,10 @@ body {
   color: #1e293b;
   font: inherit;
   font-size: 0.875rem;
+  line-height: 1.35;
 }
 
-.chat-composer-box > input[type="text"]::placeholder {
+.chat-composer-box > textarea::placeholder {
   color: #94a3b8;
 }
 
@@ -1092,6 +1097,44 @@ body {
   cursor: wait;
 }
 
+.cancel-request-button {
+  min-height: 40px;
+  flex: 0 0 auto;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.8rem;
+  padding: 0.5rem 0.75rem;
+  background: white;
+  color: #475569;
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.cancel-request-button:hover {
+  border-color: #fda4af;
+  background: #fff1f2;
+  color: #be123c;
+}
+
+.cancel-request-button:focus-visible,
+.chat-retry-button:focus-visible {
+  outline: 3px solid var(--theme-secondary);
+  outline-offset: 2px;
+}
+
+.chat-retry-button {
+  display: block;
+  margin-top: 0.65rem;
+  border: 0;
+  background: transparent;
+  color: var(--theme-dark);
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 .prompt-suggestions {
   display: flex;
   flex-wrap: wrap;
@@ -1109,29 +1152,6 @@ body {
   color: #64748b;
   font-size: 0.68rem;
   text-align: center;
-}
-
-::selection {
-  background: #c7d2fe;
-  color: #1e1b4b;
-}
-
-.gradient-text {
-  background: linear-gradient(110deg, #2563eb 8%, #4f46e5 52%, #7c3aed 92%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.gradient-button {
-  background: linear-gradient(110deg, #2563eb, #4f46e5 55%, #7c3aed);
-  box-shadow: 0 8px 20px rgb(79 70 229 / 20%);
-  transition: transform 180ms ease, box-shadow 180ms ease;
-}
-
-.gradient-button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 12px 25px rgb(79 70 229 / 28%);
 }
 
 .prompt-chip {

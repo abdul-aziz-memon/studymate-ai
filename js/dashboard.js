@@ -245,9 +245,26 @@ function renderCoveredTopics(topics) {
   });
 }
 
+function updateLeaderboardJumpButton() {
+  const panel = leaderboardPanels[activeLeaderboard];
+  const currentUserRow = panel.querySelector(".leaderboard-entry-current");
+  if (!currentUserRow) {
+    leaderboardJumpButton.hidden = true;
+    leaderboardJumpButton.disabled = true;
+    return;
+  }
+
+  const rowBounds = currentUserRow.getBoundingClientRect();
+  const listBounds = currentUserRow.closest(".leaderboard-list").getBoundingClientRect();
+  const rowIsVisible = rowBounds.bottom > Math.max(0, listBounds.top)
+    && rowBounds.top < Math.min(window.innerHeight, listBounds.bottom);
+  leaderboardJumpButton.disabled = false;
+  leaderboardJumpButton.hidden = rowIsVisible;
+}
+
 function renderLeaderboardList(list, emptyMessage, entries, scoreKey, singularScoreLabel, pluralScoreLabel, currentUserId) {
   const rankedEntries = entries
-    .filter((entry) => entry[scoreKey] > 0 || entry.id === currentUserId)
+    .filter((entry) => entry[scoreKey] > 0)
     .sort((first, second) => (
       second[scoreKey] - first[scoreKey]
       || first.displayName.localeCompare(second.displayName)
@@ -303,6 +320,7 @@ function renderLeaderboards(entries, currentUserEntry) {
   renderLeaderboardList(topicsLeaderboard, topicsLeaderboardEmpty, leaderboardEntries, "topicCount", "topic", "topics", currentUserEntry.id);
   renderLeaderboardList(studyTimeLeaderboard, studyTimeLeaderboardEmpty, leaderboardEntries, "studySeconds", "second", "seconds", currentUserEntry.id);
   renderLeaderboardList(smartQuizLeaderboard, smartQuizLeaderboardEmpty, leaderboardEntries, "smartQuizScore", "point", "points", currentUserEntry.id);
+  updateLeaderboardJumpButton();
 }
 
 function showLeaderboard(boardName) {
@@ -317,6 +335,7 @@ function showLeaderboard(boardName) {
   Object.entries(leaderboardPanels).forEach(([name, panel]) => {
     panel.hidden = name !== boardName;
   });
+  updateLeaderboardJumpButton();
 }
 
 leaderboardSwitchButtons.forEach((button) => {
@@ -325,9 +344,23 @@ leaderboardSwitchButtons.forEach((button) => {
 
 leaderboardJumpButton.addEventListener("click", () => {
   const currentUserRow = leaderboardPanels[activeLeaderboard].querySelector(".leaderboard-entry-current");
-  if (currentUserRow) {
-    currentUserRow.scrollIntoView({ behavior: "smooth", block: "center" });
+  if (!currentUserRow) {
+    updateLeaderboardJumpButton();
+    return;
   }
+
+  currentUserRow.scrollIntoView({ behavior: "smooth", block: "center" });
+  currentUserRow.classList.remove("leaderboard-entry-highlight");
+  void currentUserRow.offsetWidth;
+  currentUserRow.classList.add("leaderboard-entry-highlight");
+  window.setTimeout(() => currentUserRow.classList.remove("leaderboard-entry-highlight"), 1800);
+  window.requestAnimationFrame(updateLeaderboardJumpButton);
+});
+
+window.addEventListener("scroll", updateLeaderboardJumpButton, { passive: true });
+window.addEventListener("resize", updateLeaderboardJumpButton);
+Object.values(leaderboardPanels).forEach((panel) => {
+  panel.querySelector(".leaderboard-list").addEventListener("scroll", updateLeaderboardJumpButton, { passive: true });
 });
 
 if (!auth) {

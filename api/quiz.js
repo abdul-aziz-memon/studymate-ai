@@ -1,28 +1,9 @@
 const { handleQuizBody } = require("../lib/quiz-api");
 const { sendJson } = require("../lib/chat-api");
 
-const maxRequestBytes = 32 * 1024;
+const { getJsonRequestBody } = require("../lib/request-body");
 
-function getRequestBody(request) {
-  const body = request.body;
-  if (typeof body === "string") {
-    if (Buffer.byteLength(body) > maxRequestBytes) {
-      throw Object.assign(new Error("Request is too large."), { statusCode: 413 });
-    }
-    try {
-      return JSON.parse(body);
-    } catch {
-      throw Object.assign(new Error("Request must contain valid JSON."), { statusCode: 400 });
-    }
-  }
-  if (body && typeof body === "object") {
-    if (Buffer.byteLength(JSON.stringify(body)) > maxRequestBytes) {
-      throw Object.assign(new Error("Request is too large."), { statusCode: 413 });
-    }
-    return body;
-  }
-  throw Object.assign(new Error("Request must contain valid JSON."), { statusCode: 400 });
-}
+const maxRequestBytes = 32 * 1024;
 
 async function handler(request, response) {
   response.setHeader("X-Content-Type-Options", "nosniff");
@@ -36,7 +17,7 @@ async function handler(request, response) {
     return;
   }
   try {
-    await handleQuizBody(getRequestBody(request), response);
+    await handleQuizBody(getJsonRequestBody(request, maxRequestBytes), response);
   } catch (error) {
     if (error.statusCode) {
       sendJson(response, error.statusCode, { error: error.message });

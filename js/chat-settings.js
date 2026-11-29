@@ -55,15 +55,15 @@ function getErrorMessage(error) {
 function getAccountDeletionError(error, stage) {
   if (stage === "account") {
     if (error.code === "auth/requires-recent-login") {
-      return "Your saved StudyMate data was deleted, but Firebase did not remove the sign-in account. Contact support to finish account deletion.";
+      return "Your cloud data was deleted, but Firebase did not remove the sign-in account. Your browser's saved chats and quizzes are still intact. Contact support to finish account deletion.";
     }
-    return `Your saved StudyMate data was deleted, but the sign-in account could not be removed: ${getErrorMessage(error)}`;
+    return `Your cloud data was deleted, but the sign-in account could not be removed: ${getErrorMessage(error)}. Your browser's saved chats and quizzes are still intact.`;
   }
   if (stage === "local") {
-    return `This browser's saved chats and quizzes could not be cleared, so your account was not deleted: ${error.message || getErrorMessage(error)}`;
+    return `Your account and cloud data were deleted, but this browser's saved chats and quizzes could not be cleared: ${error.message || getErrorMessage(error)}`;
   }
   if (stage === "cloud") {
-    return `Could not delete all cloud data. This browser's saved chats and quizzes have already been cleared, and some cloud records may already have been deleted. Please retry: ${error.message || getErrorMessage(error)}`;
+    return `Could not delete all cloud data. This browser's saved chats and quizzes are still intact, and some cloud records may already have been deleted. Please retry: ${error.message || getErrorMessage(error)}`;
   }
   return getErrorMessage(error);
 }
@@ -213,10 +213,6 @@ deleteAccountForm.addEventListener("submit", async (event) => {
       throw new Error("Your account changed during confirmation. Please try again.");
     }
 
-    stage = "local";
-    localStorage.removeItem(CHAT_HISTORY_STORAGE_KEY);
-    localStorage.removeItem(SMART_QUIZ_STORAGE_KEY);
-
     stage = "cloud";
     const [activitySnapshot, topicsSnapshot, quizzesSnapshot] = await Promise.all([
       getDocs(collection(db, "users", user.uid, "activity")),
@@ -234,6 +230,9 @@ deleteAccountForm.addEventListener("submit", async (event) => {
 
     stage = "account";
     await deleteUser(user);
+    stage = "local";
+    localStorage.removeItem(CHAT_HISTORY_STORAGE_KEY);
+    localStorage.removeItem(SMART_QUIZ_STORAGE_KEY);
     window.location.replace("login.html");
   } catch (error) {
     deleteAccountFeedback.textContent = getAccountDeletionError(error, stage);

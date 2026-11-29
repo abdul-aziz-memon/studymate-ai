@@ -207,6 +207,14 @@ a.creator-link:hover {
   color: var(--theme-primary);
 }
 
+.creator-discord-link {
+  cursor: default;
+}
+
+.creator-copy-button {
+  margin-left: auto;
+}
+
 .creator-link > span {
   display: grid;
   min-width: 0;

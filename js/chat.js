@@ -3,6 +3,7 @@ import { CHAT_HISTORY_STORAGE_KEY } from "./chat-storage.js";
 
 const chatEndpoint = "/api/chat";
 let quizModulePromise = null;
+let activityInterval = null;
 
 function loadQuizModule() {
   if (!quizModulePromise) quizModulePromise = import("./quiz.js");
@@ -17,10 +18,7 @@ function getQuizTopic(text) {
   const match = text.match(/\b(?:on|about)\s+(.+)$/i);
   return match?.[1].trim().slice(0, 200) || "the topic discussed in this conversation";
 }
-const activityApiPromise = import("./activity.js").then(
-  (activity) => ({ activity }),
-  (error) => ({ error })
-);
+let activityApiPromise = import("./activity.js").then((activity) => ({ activity }));
 
 function normalizePromptSuggestions(suggestions) {
   if (!Array.isArray(suggestions)) {
@@ -41,6 +39,17 @@ function normalizePromptSuggestions(suggestions) {
   return normalized.slice(0, 3);
 }
 
+function trimConversationMessages(messages) {
+  const pairs = [];
+  for (let index = 0; index < messages.length - 1; index += 1) {
+    if (messages[index].role === "user" && messages[index + 1].role === "assistant") {
+      pairs.push(messages[index], messages[index + 1]);
+      index += 1;
+    }
+  }
+  return pairs.slice(-19);
+}
+
 function createActivityId() {
   return crypto.randomUUID();
 }
@@ -49,15 +58,26 @@ function normalizeTopicTitle(title) {
   return title.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().replace(/\s+/g, " ");
 }
 
-async function saveActivityRecord(activityId, record) {
-  const { activity, error } = await activityApiPromise;
-  if (error) {
-    throw new Error("Activity tracking could not load from Firebase. Refresh the page to try again.");
+async function getActivityApi() {
+  try {
+    return await activityApiPromise;
+  } catch (error) {
+    activityApiPromise = import("./activity.js").then((activity) => ({ activity }));
+    return activityApiPromise;
   }
+}
+
+async function saveActivityRecord(activityId, record) {
+  const { activity } = await getActivityApi();
   return activity.saveActivityRecord(activityId, record);
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  if (activityInterval !== null) {
+    window.clearInterval(activityInterval);
+    activityInterval = null;
+  }
+
   const form = document.getElementById("chat-form");
   const chatInput = document.getElementById("chat-input");
   const quickQuizButton = document.getElementById("quick-quiz-button");
@@ -68,6 +88,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const imagePreviewName = document.getElementById("image-preview-name");
   const removeImageButton = document.getElementById("remove-image-button");
   const sendButton = document.getElementById("send-button");
+  const cancelRequestButton = document.getElementById("cancel-request-button");
   const chatMessages = document.getElementById("chat-messages");
   const chatEmptyState = document.getElementById("chat-empty-state");
   const promptSuggestions = document.getElementById("prompt-suggestions");
@@ -116,6 +137,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let chatDialogAction = null;
   let chatDialogChatId = null;
   let isSending = false;
+  let chatRequestController = null;
   let isDeletingChat = false;
   let selectedImage = null;
   let activityTrackingEnabled = true;
@@ -123,7 +145,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let activityStartedAtMs = Date.now();
   let activityElapsedMs = 0;
   let activityLastTick = performance.now();
-  let activityActive = document.visibilityState === "visible";
+  let activityActive = false;
   let activitySessionId = createActivityId();
   let activityConversationId = null;
   const activityConversationIds = new Set();
@@ -137,6 +159,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let topicContextLoadError = null;
   let topicStatusTimer = null;
   let lastActivitySnapshot = "";
+  let queuedActivitySnapshot = "";
   const maxImageBytes = 4 * 1024 * 1024;
   const maxEncodedImageBytes = 1536 * 1024;
 
@@ -149,10 +172,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function saveChatActivity() {
-    updateActivityClock();
-    if (!activityTrackingEnabled) {
+    if (!activityTrackingEnabled || activityView !== "chat" || document.visibilityState !== "visible") {
       return;
     }
+    updateActivityClock();
     const record = {
       type: "chat",
       conversationId: activityConversationId,
@@ -165,15 +188,27 @@ document.addEventListener("DOMContentLoaded", () => {
       messagesFailed
     };
     const snapshot = JSON.stringify(record);
-    if (snapshot === lastActivitySnapshot) {
+    if (snapshot === lastActivitySnapshot || snapshot === queuedActivitySnapshot) {
       return;
     }
-    lastActivitySnapshot = snapshot;
+    queuedActivitySnapshot = snapshot;
     activityWriteQueue = activityWriteQueue.catch(() => {}).then(() => saveActivityRecord(activitySessionId, record));
     activityWriteQueue.then(() => {
+      lastActivitySnapshot = snapshot;
+      if (queuedActivitySnapshot === snapshot) {
+        queuedActivitySnapshot = "";
+      }
       activitySaveStatus.textContent = "";
     }, (error) => {
-      activityTrackingEnabled = false;
+      if (queuedActivitySnapshot === snapshot) {
+        queuedActivitySnapshot = "";
+      }
+      if (
+        ["auth/invalid-api-key", "auth/user-disabled", "auth/user-not-found", "auth/unauthorized-domain", "permission-denied", "unauthenticated"].includes(error.code)
+        || /firebase is not configured|could not load from firebase|sign in to save activity/i.test(error.message || "")
+      ) {
+        activityTrackingEnabled = false;
+      }
       console.error("Could not save chat activity.", error);
       activitySaveStatus.textContent = error.message || "Could not save chat activity to your dashboard.";
     });
@@ -190,10 +225,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function getCoveredTopicContext() {
-    const { activity, error } = await activityApiPromise;
-    if (error) {
-      throw new Error("Topic tracking could not load from Firebase. Refresh the page to try again.");
-    }
+    const { activity } = await getActivityApi();
 
     const user = await activity.getCurrentUser();
     if (!user) {
@@ -273,11 +305,34 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function updateChatActivityState() {
+  function updateChatActivityState(nextView = activityView) {
+    const shouldTrack = nextView === "chat" && document.visibilityState === "visible";
+    if (activityActive && !shouldTrack) {
+      saveChatActivity();
+    }
     updateActivityClock();
-    activityActive = activityView === "chat" && document.visibilityState === "visible";
+    activityView = nextView;
+    activityActive = shouldTrack;
     activityLastTick = performance.now();
+    if (shouldTrack) {
+      if (activityInterval === null) {
+        activityInterval = window.setInterval(saveChatActivity, 10000);
+      }
+      saveChatActivity();
+    } else if (activityInterval !== null) {
+      window.clearInterval(activityInterval);
+      activityInterval = null;
+    }
+  }
+
+  function stopActivityTracking() {
     saveChatActivity();
+    activityActive = false;
+    activityLastTick = performance.now();
+    if (activityInterval !== null) {
+      window.clearInterval(activityInterval);
+      activityInterval = null;
+    }
   }
 
   function setActivityConversation(conversationId) {
@@ -293,7 +348,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function appendInlineMarkdown(container, text) {
-    const inlinePattern = /<[bB][rR]\s*\/?>|\\([\\`*_{}#+.!|>-])|(`+)(.*?)\2|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|(\*\*|__)(.+?)\7|~~(.+?)~~|(\*|_)(.+?)\10|(\$\$([\s\S]+?)\$\$)|(\$([^$\n]+?)\$)|(\\\[([\s\S]+?)\\\])|(\\\(([\s\S]+?)\\\))|(\[([^\]]*\\[a-zA-Z]+[^\]]*)\])|(?:\^\{([^{}]+)\}|\^([A-Za-z]|\d+))/g;
+    const inlinePattern = /<[bB][rR]\s*\/?>|\\([\\`*_{}#+.!|>-])|(`+)(.*?)\2|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|(\*\*|__)(.+?)\7|~~(.+?)~~|(\*|_)(.+?)\10|(\$\$([\s\S]+?)\$\$)|((?<![\w$])\$([^\s$](?:[^$\n]*?[^\s$])?)\$(?![\w$]))|(\\\[([\s\S]+?)\\\])|(\\\(([\s\S]+?)\\\))|(\[([^\]]*\\[a-zA-Z]+[^\]]*)\])|(?:\^\{([^{}]+)\}|\^([A-Za-z]|\d+))/g;
     let position = 0;
     let match;
 
@@ -349,8 +404,12 @@ document.addEventListener("DOMContentLoaded", () => {
         if (window.katex) {
           const math = document.createElement(displayMode ? "div" : "span");
           math.className = "markdown-math";
-          window.katex.render(mathSource, math, { displayMode, throwOnError: false, trust: false });
-          container.append(math);
+          try {
+            window.katex.render(mathSource, math, { displayMode, throwOnError: false, trust: false });
+            container.append(math);
+          } catch {
+            container.append(document.createTextNode(match[0]));
+          }
         } else {
           container.append(document.createTextNode(match[0]));
         }
@@ -531,6 +590,23 @@ document.addEventListener("DOMContentLoaded", () => {
     return row;
   }
 
+  function addRetryButton(messageRow, question, image) {
+    const retryButton = document.createElement("button");
+    retryButton.type = "button";
+    retryButton.className = "chat-retry-button";
+    retryButton.textContent = "Retry";
+    retryButton.addEventListener("click", () => {
+      if (isSending) {
+        return;
+      }
+      retryButton.disabled = true;
+      messagesSent += 1;
+      saveChatActivity();
+      sendQuestion(question, image, { retry: true, retryRow: messageRow });
+    });
+    messageRow.lastElementChild.append(retryButton);
+  }
+
   function getActiveChat() {
     return chatSessions.find((chat) => chat.id === activeChatId) || null;
   }
@@ -580,18 +656,21 @@ document.addEventListener("DOMContentLoaded", () => {
             && ["user", "assistant"].includes(message.role)
             && typeof message.content === "string"
           ))
-          .slice(-38)
           .map(({ role, content, suggestions }) => {
             const message = { role, content };
             const normalizedSuggestions = role === "assistant"
               ? normalizePromptSuggestions(suggestions)
               : [];
-            if (normalizedSuggestions.length === 3) {
+            if (normalizedSuggestions.length) {
               message.suggestions = normalizedSuggestions;
             }
             return message;
           }),
       }));
+
+      validChats.forEach((chat) => {
+        chat.messages = trimConversationMessages(chat.messages);
+      });
 
       if (validChats.length !== savedChats.length) {
         chatHistoryStatus.textContent = "Some saved conversations could not be loaded.";
@@ -614,7 +693,7 @@ document.addEventListener("DOMContentLoaded", () => {
           const normalizedSuggestions = role === "assistant"
             ? normalizePromptSuggestions(suggestions)
             : [];
-          if (normalizedSuggestions.length === 3) {
+          if (normalizedSuggestions.length) {
             message.suggestions = normalizedSuggestions;
           }
           return message;
@@ -692,7 +771,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function renderPromptSuggestions(suggestions) {
     const normalizedSuggestions = normalizePromptSuggestions(suggestions);
     promptSuggestions.replaceChildren();
-    promptSuggestions.hidden = normalizedSuggestions.length !== 3;
+    promptSuggestions.hidden = normalizedSuggestions.length === 0;
     if (promptSuggestions.hidden) {
       return;
     }
@@ -729,9 +808,10 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     activeChatId = chat.id;
     setActivityConversation(chat.id);
-    conversation = chat.messages;
+    conversation = chat.messages.map((message) => ({ ...message }));
     clearSelectedImage();
     chatInput.value = "";
+    resizeChatInput();
     renderChatHistory();
     renderConversation();
     saveChatSessions();
@@ -747,6 +827,7 @@ document.addEventListener("DOMContentLoaded", () => {
     conversation = [];
     clearSelectedImage();
     chatInput.value = "";
+    resizeChatInput();
     renderChatHistory();
     renderConversation();
     saveChatSessions();
@@ -806,7 +887,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (activeChatId === chatId) {
         const nextChat = [...chatSessions].sort((first, second) => second.updatedAt - first.updatedAt)[0];
         activeChatId = nextChat?.id || null;
-        conversation = nextChat?.messages || [];
+        conversation = nextChat?.messages.map((message) => ({ ...message })) || [];
         clearSelectedImage();
         chatInput.value = "";
       }
@@ -894,13 +975,14 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   function saveActiveConversation(firstQuestion) {
+    conversation = trimConversationMessages(conversation);
     let activeChat = getActiveChat();
     if (!activeChat) {
       activeChat = {
         id: createChatId(),
         title: createChatTitle(firstQuestion),
         updatedAt: Date.now(),
-        messages: conversation,
+        messages: [],
       };
       chatSessions.unshift(activeChat);
       activeChatId = activeChat.id;
@@ -908,7 +990,7 @@ document.addEventListener("DOMContentLoaded", () => {
       activeChat.title = createChatTitle(firstQuestion);
     }
 
-    activeChat.messages = conversation;
+    activeChat.messages = conversation.map((message) => ({ ...message }));
     activeChat.updatedAt = Date.now();
     saveChatSessions();
     renderChatHistory();
@@ -923,6 +1005,23 @@ document.addEventListener("DOMContentLoaded", () => {
     imagePreview.classList.remove("flex");
   }
 
+  function readImageAsDataUrl(image) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.addEventListener("load", () => {
+        if (typeof reader.result === "string") {
+          resolve(reader.result);
+        } else {
+          reject(new Error("StudyMate could not read that image. Please try another file."));
+        }
+      });
+      reader.addEventListener("error", () => {
+        reject(new Error("StudyMate could not read that image. Please try another file."));
+      });
+      reader.readAsDataURL(image);
+    });
+  }
+
   function setSelectedImage(file) {
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       throw new Error("Please choose a PNG, JPEG, or WebP image.");
@@ -933,52 +1032,41 @@ document.addEventListener("DOMContentLoaded", () => {
 
     return createImageBitmap(file).then(async (bitmap) => {
       try {
-        const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-        let output;
-        for (let attempt = 0; attempt < 6; attempt += 1) {
-          const resize = scale * Math.pow(0.82, attempt);
-          const canvas = document.createElement("canvas");
-          canvas.width = Math.max(1, Math.round(bitmap.width * resize));
-          canvas.height = Math.max(1, Math.round(bitmap.height * resize));
-          const context = canvas.getContext("2d");
-          if (!context) {
-            throw new Error("StudyMate could not prepare that image. Please try another file.");
-          }
-          context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-          const quality = Math.max(0.5, 0.84 - attempt * 0.08);
-          output = await new Promise((resolve, reject) => {
-            canvas.toBlob((blob) => {
-              if (blob) {
-                resolve(blob);
-              } else {
-                reject(new Error("StudyMate could not prepare that image. Please try another file."));
-              }
-            }, "image/jpeg", quality);
-          });
-          if (output.size <= maxEncodedImageBytes) {
-            break;
-          }
-        }
-
-        if (!output || output.size > maxEncodedImageBytes) {
-          throw new Error("StudyMate could not reduce this image enough to upload. Please choose a smaller image.");
-        }
-
-        const dataUrl = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
-          reader.addEventListener("load", () => {
-            if (typeof reader.result === "string") {
-              resolve(reader.result);
-            } else {
-              reject(new Error("StudyMate could not read that image. Please try another file."));
+        let output = file;
+        if (bitmap.width > 1600 || bitmap.height > 1600 || file.size > maxEncodedImageBytes) {
+          const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
+          output = null;
+          for (let attempt = 0; attempt < 6; attempt += 1) {
+            const resize = scale * Math.pow(0.82, attempt);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.max(1, Math.round(bitmap.width * resize));
+            canvas.height = Math.max(1, Math.round(bitmap.height * resize));
+            const context = canvas.getContext("2d");
+            if (!context) {
+              throw new Error("StudyMate could not prepare that image. Please try another file.");
             }
-          });
-          reader.addEventListener("error", () => {
-            reject(new Error("StudyMate could not read that image. Please try another file."));
-          });
-          reader.readAsDataURL(output);
-        });
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const quality = Math.max(0.5, 0.84 - attempt * 0.08);
+            output = await new Promise((resolve, reject) => {
+              canvas.toBlob((blob) => {
+                if (blob) {
+                  resolve(blob);
+                } else {
+                  reject(new Error("StudyMate could not prepare that image. Please try another file."));
+                }
+              }, "image/jpeg", quality);
+            });
+            if (output.size <= maxEncodedImageBytes) {
+              break;
+            }
+          }
 
+          if (!output || output.size > maxEncodedImageBytes) {
+            throw new Error("StudyMate could not reduce this image enough to upload. Please choose a smaller image.");
+          }
+        }
+
+        const dataUrl = await readImageAsDataUrl(output);
         selectedImage = { dataUrl, name: file.name };
         imagePreviewThumbnail.src = dataUrl;
         imagePreviewName.textContent = file.name;
@@ -995,6 +1083,11 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   }
 
+  function resizeChatInput() {
+    chatInput.style.height = "auto";
+    chatInput.style.height = Math.min(chatInput.scrollHeight, 144) + "px";
+  }
+
   function setSendingState(sending) {
     isSending = sending;
     chatInput.disabled = sending;
@@ -1009,11 +1102,14 @@ document.addEventListener("DOMContentLoaded", () => {
     chatHistoryList.querySelectorAll("button").forEach((button) => {
       button.disabled = sending;
     });
+    chatMessages.querySelectorAll(".chat-retry-button").forEach((button) => {
+      button.disabled = sending;
+    });
     sendButton.classList.toggle("opacity-60", sending);
     sendButton.classList.toggle("cursor-wait", sending);
   }
 
-  async function sendQuestion(question, image = null) {
+  async function sendQuestion(question, image = null, { retry = false, retryRow = null } = {}) {
     if (!await profileReady) {
       return;
     }
@@ -1023,9 +1119,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const messageText = question || (image ? "Please analyze this image." : "");
     const quizRequest = !image && isQuizPrompt(messageText);
+    retryRow?.remove();
     chatEmptyState.hidden = true;
     renderPromptSuggestions([]);
-    addMessage(messageText, "user", "", false, image?.dataUrl);
+    if (!retry) {
+      addMessage(messageText, "user", "", false, image?.dataUrl);
+    }
     setSendingState(true);
     const thinkingMessage = addMessage("StudyMate is thinking...", "assistant", "thinking-message border-indigo-200");
     clearSelectedImage();
@@ -1033,22 +1132,22 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       if (quizRequest) {
         const quizModule = await loadQuizModule();
-        const context = conversation.slice(-10).map((message) => `${message.role}: ${message.content}`).join("\n");
+        const context = conversation.slice(-10).map((message) => message.role + ": " + message.content).join("\n");
         const quiz = await quizModule.generateQuiz(getQuizTopic(messageText), context, studentProfile);
         const saved = await quizModule.saveAndSyncQuiz(quiz);
         thinkingMessage.remove();
-        const quizMessage = addMessage(`Here's your Smart Quiz: **${saved.quiz.title}**`, "assistant", "", true);
+        const quizMessage = addMessage("Here's your Smart Quiz: **" + saved.quiz.title + "**", "assistant", "", true);
         quizModule.renderQuizWidget(quizMessage.lastElementChild, saved.quiz, (score) => (
           quizModule.recordQuizCompletion(saved.quiz, score)
         ));
         if (saved.syncError) {
-          topicTrackingStatus.textContent = `Quiz saved on this device. Firebase sync failed: ${saved.syncError.message}`;
+          topicTrackingStatus.textContent = "Quiz saved on this device. Firebase sync failed: " + saved.syncError.message;
         }
         conversation.push(
           { role: "user", content: messageText },
-          { role: "assistant", content: `Smart Quiz created: ${saved.quiz.title}` }
+          { role: "assistant", content: "Smart Quiz created: " + saved.quiz.title }
         );
-        if (conversation.length > 38) conversation.splice(0, conversation.length - 38);
+        conversation = trimConversationMessages(conversation);
         renderPromptSuggestions([]);
         saveActiveConversation(messageText);
         messagesAnswered += 1;
@@ -1057,7 +1156,7 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       const knownTopics = await getTopicsForChatRequest();
       if (topicContextLoadError) {
-        setTopicTrackingStatus(`Could not load existing topics: ${topicContextLoadError.message}`);
+        setTopicTrackingStatus("Could not load existing topics: " + topicContextLoadError.message);
       }
       const requestHistory = conversation.map(({ role, content, image: messageImage }) => {
         const requestMessage = { role, content };
@@ -1071,6 +1170,8 @@ document.addEventListener("DOMContentLoaded", () => {
           delete message.image;
         });
       }
+      chatRequestController = new AbortController();
+      cancelRequestButton.hidden = false;
       const response = await fetch(chatEndpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1079,6 +1180,7 @@ document.addEventListener("DOMContentLoaded", () => {
           existingTopics: knownTopics.slice(0, 100).map(({ title }) => title),
           ...(studentProfile ? { studentProfile } : {})
         }),
+        signal: chatRequestController.signal,
       });
 
       let data;
@@ -1090,7 +1192,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (!response.ok) {
         if (response.status === 429) {
-          throw new Error(data?.error || "Zylorix AI is busy or the request limit was reached. Please wait a moment and try again.");
+          throw new Error(data?.error || "StudyMate AI is busy or the request limit was reached. Please wait a moment and try again.");
         }
         throw new Error(data?.error || "StudyMate could not answer right now. Please try again shortly.");
       }
@@ -1100,9 +1202,6 @@ document.addEventListener("DOMContentLoaded", () => {
         throw new Error("StudyMate received an empty reply. Please try asking another way.");
       }
       const suggestions = normalizePromptSuggestions(data.suggestions);
-      if (suggestions.length !== 3) {
-        throw new Error("StudyMate couldn't prepare follow-up questions. Please try again.");
-      }
       if (data.topic !== null && typeof data.topic !== "string") {
         throw new Error("StudyMate couldn't update your covered topics. Please try again.");
       }
@@ -1116,31 +1215,47 @@ document.addEventListener("DOMContentLoaded", () => {
       }
       conversation.push(
         { role: "user", content: messageText, ...(image ? { image: image.dataUrl } : {}) },
-        { role: "assistant", content: answer.trim(), suggestions }
+        { role: "assistant", content: answer.trim(), ...(suggestions.length ? { suggestions } : {}) }
       );
       renderPromptSuggestions(suggestions);
-      if (conversation.length > 38) {
-        conversation.splice(0, conversation.length - 38);
-      }
+      conversation = trimConversationMessages(conversation);
       saveActiveConversation(messageText);
       messagesAnswered += 1;
       setActivityConversation(activeChatId);
       saveCoveredTopicFromResponse(data.topic);
     } catch (error) {
-      messagesFailed += 1;
-      saveChatActivity();
+      const cancelled = error.name === "AbortError";
+      if (!cancelled) {
+        messagesFailed += 1;
+        saveChatActivity();
+      }
       thinkingMessage.remove();
-      const message = error instanceof TypeError
-        ? "Could not connect to the StudyMate service. Please check your internet connection and try again."
-        : error.message;
-      addMessage(message || "Something went wrong. Please try again.", "assistant", "border-amber-200 bg-amber-50 text-amber-900");
+      const message = cancelled
+        ? "Response cancelled."
+        : error instanceof TypeError
+          ? "Could not connect to the StudyMate service. Please check your internet connection and try again."
+          : error.message;
+      const errorRow = addMessage(message || "Something went wrong. Please try again.", "assistant", "border-amber-200 bg-amber-50 text-amber-900");
+      addRetryButton(errorRow, messageText, image);
     } finally {
+      chatRequestController = null;
+      cancelRequestButton.hidden = true;
       setSendingState(false);
       if (!chatInput.disabled) {
         chatInput.focus();
       }
     }
   }
+
+  chatInput.addEventListener("input", resizeChatInput);
+  chatInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      form.requestSubmit();
+    }
+  });
+
+  cancelRequestButton.addEventListener("click", () => chatRequestController?.abort());
 
   form.addEventListener("submit", (event) => {
     event.preventDefault();
@@ -1154,6 +1269,7 @@ document.addEventListener("DOMContentLoaded", () => {
     messagesSent += 1;
     saveChatActivity();
     chatInput.value = "";
+    resizeChatInput();
     sendQuestion(question, selectedImage);
   });
 
@@ -1211,8 +1327,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.addEventListener("studymate:show-view", (event) => {
-    activityView = event.detail;
-    updateChatActivityState();
+    updateChatActivityState(event.detail);
     if (event.detail === "quizzes") {
       loadQuizModule().then(async (quizModule) => {
         await profileReady;
@@ -1224,8 +1339,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   document.addEventListener("visibilitychange", updateChatActivityState);
-  window.addEventListener("beforeunload", saveChatActivity);
-  window.setInterval(saveChatActivity, 10000);
+  window.addEventListener("pagehide", stopActivityTracking);
+  window.addEventListener("beforeunload", stopActivityTracking);
+  window.addEventListener("pageshow", () => updateChatActivityState());
 
   promptSuggestions.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target.closest("button[data-prompt]") : null;
@@ -1233,6 +1349,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     chatInput.value = target.dataset.prompt;
+    resizeChatInput();
     form.requestSubmit();
   });
 
@@ -1244,15 +1361,13 @@ document.addEventListener("DOMContentLoaded", () => {
       : chatSessions[0].id;
     if (activeChatId) {
       setActivityConversation(activeChatId);
-      conversation = getActiveChat().messages;
+      conversation = getActiveChat().messages.map((message) => ({ ...message }));
     }
   }
-  if (window.matchMedia("(max-width: 700px)").matches) {
-    setSidebarOpen(false);
-  } else {
-    setSidebarOpen(true);
-  }
+  const initialSidebarOpen = !window.matchMedia("(max-width: 700px)").matches;
+  setSidebarOpen(initialSidebarOpen);
   renderChatHistory();
   renderConversation();
-  saveChatActivity();
+  updateChatActivityState();
+  resizeChatInput();
 });

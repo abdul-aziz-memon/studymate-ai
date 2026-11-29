@@ -1,30 +1,9 @@
 const { handleTopicBody } = require("../lib/topic-api");
 const { sendJson } = require("../lib/chat-api");
 
+const { getJsonRequestBody } = require("../lib/request-body");
+
 const maxRequestBytes = 64 * 1024;
-
-function getRequestBody(request) {
-  const body = request.body;
-  if (typeof body === "string") {
-    if (Buffer.byteLength(body) > maxRequestBytes) {
-      throw Object.assign(new Error("Request is too large."), { statusCode: 413 });
-    }
-    try {
-      return JSON.parse(body);
-    } catch {
-      throw Object.assign(new Error("Request must contain valid JSON."), { statusCode: 400 });
-    }
-  }
-
-  if (body && typeof body === "object") {
-    if (Buffer.byteLength(JSON.stringify(body)) > maxRequestBytes) {
-      throw Object.assign(new Error("Request is too large."), { statusCode: 413 });
-    }
-    return body;
-  }
-
-  throw Object.assign(new Error("Request must contain valid JSON."), { statusCode: 400 });
-}
 
 async function handler(request, response) {
   response.setHeader("X-Content-Type-Options", "nosniff");
@@ -40,7 +19,7 @@ async function handler(request, response) {
   }
 
   try {
-    await handleTopicBody(getRequestBody(request), response);
+    await handleTopicBody(getJsonRequestBody(request, maxRequestBytes), response);
   } catch (error) {
     if (error.statusCode) {
       sendJson(response, error.statusCode, { error: error.message });

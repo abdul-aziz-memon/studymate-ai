@@ -142,7 +142,7 @@ test("returns a null topic for a response without a clear learning topic", async
   assert.equal(response.data.topic, null);
 });
 
-test("rejects AI replies without three valid follow-up suggestions", async (t) => {
+test("accepts AI replies with fewer than three valid follow-up suggestions", async (t) => {
   const originalFetch = global.fetch;
   const originalApiKey = process.env.GROQ_API_KEY;
   t.after(() => {
@@ -171,6 +171,6 @@ test("rejects AI replies without three valid follow-up suggestions", async (t) =
     messages: [{ role: "user", content: "Explain fractions." }]
   }, response);
 
-  assert.equal(response.statusCode, 502);
-  assert.deepEqual(response.data, { error: "The AI service returned an invalid response. Please try again." });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.data, { answer: "Here's an explanation.", suggestions: ["Try an example?"], topic: null });
 });

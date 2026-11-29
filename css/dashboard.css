@@ -403,7 +403,7 @@ button {
   gap: 9px;
   padding: 0 16px;
   border: 1px solid var(--theme-dark);
-  border-radius: 5px;
+  border-radius: 10px;
   background: var(--theme-gradient);
   color: white;
   font-size: 12px;
@@ -789,6 +789,20 @@ button {
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.leaderboard-entry-highlight {
+  animation: leaderboard-row-highlight 1.8s ease-out;
+}
+
+@keyframes leaderboard-row-highlight {
+  0%,
+  45% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--theme-primary) 24%, transparent);
+  }
+  100% {
+    box-shadow: 0 3px 10px rgb(15 23 42 / 3%);
+  }
 }
 
 .leaderboard-entry-current .leaderboard-name {

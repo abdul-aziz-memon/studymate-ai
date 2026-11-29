@@ -11,7 +11,8 @@ StudyMate AI helps students explore tricky topics with clear, encouraging explan
 - Explain study questions in a friendly, approachable style.
 - Accept PNG, JPEG, and WebP images to ask about diagrams or written problems.
 - Format responses with Markdown, code blocks, tables, and mathematical notation.
-- Keep recent messages in the current browser session for follow-up questions.
+- Keep conversation history in this browser, preserving complete user/assistant pairs and up to 38 messages per chat.
+- Write multi-line questions, cancel an in-flight chat response, and retry failed replies.
 - Track newly covered study topics on signed-in users' dashboards.
 - Provide sample questions to help start a study session.
 - Generate interactive Smart Quizzes in chat or the Quiz tab, with saved progress for revision.
@@ -153,9 +154,9 @@ studymate-ai/
 
 ## Technologies
 
+- Groq provides the AI model API; StudyMate AI is the product and site brand.
 - HTML, CSS, and vanilla JavaScript
 - Vercel static hosting and Node.js Functions
-- Groq API for AI responses
 - Locally generated Tailwind CSS; KaTeX is loaded from a CDN on the chat page
 
 ## Contributing

@@ -74,19 +74,25 @@ test("returns a five-question quiz from Groq", async (t) => {
   });
   process.env.GROQ_API_KEY = "test-key";
   let upstreamBody;
+  const psychologyQuiz = validQuiz();
+  psychologyQuiz.title = "Grade 12 Psychology";
+  psychologyQuiz.questions[0].q = "Which field studies memory and behavior?";
   global.fetch = async (_url, options) => {
     upstreamBody = JSON.parse(options.body);
     return {
       ok: true,
       status: 200,
-      json: async () => ({ choices: [{ message: { content: JSON.stringify(validQuiz()) } }] })
+      json: async () => ({ choices: [{ message: { content: JSON.stringify(psychologyQuiz) } }] })
     };
   };
 
   const response = createResponse();
-  await handleQuizBody({ topic: "Grade 9 Physics" }, response);
+  await handleQuizBody({ topic: "Psychology Quiz Class 12th" }, response);
   assert.equal(response.statusCode, 200);
   assert.equal(response.data.questions.length, 5);
+  assert.equal(response.data.title, "Grade 12 Psychology");
   assert.equal(upstreamBody.response_format.type, "json_object");
   assert.match(upstreamBody.messages[0].content, /exactly this shape/);
+  assert.match(upstreamBody.messages[0].content, /Psychology is not Biology/);
+  assert.equal(JSON.parse(upstreamBody.messages[1].content).topic, "Psychology Quiz Class 12th");
 });

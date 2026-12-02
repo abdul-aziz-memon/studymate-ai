@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en" class="quiz-take-document">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8fafc">
+  <meta name="description" content="Take your Smart Quiz with StudyMate AI.">
+  <title>Smart Quiz — StudyMate AI</title>
+  <link rel="stylesheet" href="css/themes.css">
+  <link rel="stylesheet" href="css/quiz.css" data-smart-quiz-styles>
+  <script type="module" src="js/quiz-page.js"></script>
+</head>
+<body class="quiz-take-page">
+  <header class="quiz-take-header">
+    <a class="quiz-take-back" id="quiz-back-link" href="chat.html?view=quizzes">
+      <span aria-hidden="true">←</span> Back to Smart Quiz
+    </a>
+    <p class="quiz-take-brand">StudyMate <b>AI</b></p>
+  </header>
+  <main class="quiz-take-main">
+    <section class="quiz-take-card" aria-labelledby="quiz-page-title">
+      <p class="quiz-take-eyebrow">SMART QUIZ</p>
+      <h1 id="quiz-page-title" class="quiz-take-title">Loading your quiz</h1>
+      <p id="quiz-page-status" class="quiz-take-status" role="status" aria-live="polite">Getting your questions ready…</p>
+      <div id="quiz-page-active" class="quiz-take-active" aria-live="polite"></div>
+      <a id="quiz-finish-link" class="quiz-take-back quiz-take-finish" href="chat.html?view=quizzes" hidden>
+        Back to Smart Quiz <span aria-hidden="true">→</span>
+      </a>
+    </section>
+  </main>
+</body>
+</html>

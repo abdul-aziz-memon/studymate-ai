@@ -40,4 +40,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.addEventListener("studymate:navigate-view", (event) => showView(event.detail));
   document.getElementById("new-chat-button")?.addEventListener("click", () => showView("chat"));
+  const requestedView = new URLSearchParams(window.location.search).get("view");
+  if (requestedView) showView(requestedView);
 });

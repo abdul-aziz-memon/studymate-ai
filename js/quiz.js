@@ -161,7 +161,7 @@ export async function generateQuiz(topic, context = "", studentProfile = null) {
   return data;
 }
 
-export function renderQuizWidget(container, quizData, onComplete = null) {
+export function renderQuizWidget(container, quizData, onComplete = null, onFinish = null) {
   ensureQuizStyles();
   if (!validQuiz(quizData)) throw new Error("This quiz cannot be displayed because its content is incomplete.");
   container.classList.add("smart-quiz-widget");
@@ -248,7 +248,11 @@ export function renderQuizWidget(container, quizData, onComplete = null) {
           Promise.resolve(onComplete(score)).catch((error) => {
             const status = container.querySelector(".smart-quiz-save-error");
             if (status) status.textContent = `Score could not be synced: ${error.message}`;
+          }).finally(() => {
+            if (onFinish) onFinish(score);
           });
+        } else if (onFinish) {
+          onFinish(score);
         }
       });
       container.append(explanation, next);
@@ -319,14 +323,25 @@ async function loadVault() {
   }
 }
 
+export async function loadSavedQuizById(quizId) {
+  if (typeof quizId !== "string" || !quizId.trim()) {
+    throw new Error("Choose a saved quiz to open.");
+  }
+  const quizzes = await loadVault();
+  const quiz = quizzes.find((savedQuiz) => savedQuiz.id === quizId);
+  if (!quiz) {
+    throw new Error("This quiz could not be found in your saved quizzes.");
+  }
+  return quiz;
+}
+
 export function initializeQuizTab(studentProfile = null) {
   if (quizTabInitialized) return;
   const form = document.getElementById("smart-quiz-form");
   const topicInput = document.getElementById("smart-quiz-topic");
   const status = document.getElementById("smart-quiz-status");
   const list = document.getElementById("smart-quiz-list");
-  const active = document.getElementById("smart-quiz-active");
-  if (!form || !topicInput || !status || !list || !active) return;
+  if (!form || !topicInput || !status || !list) return;
   quizTabInitialized = true;
   ensureQuizStyles();
 
@@ -348,14 +363,10 @@ export function initializeQuizTab(studentProfile = null) {
         heading.textContent = quiz.title;
         const details = document.createElement("p");
         details.textContent = `${quiz.questions.length} questions · Best score ${quiz.bestScore}/${quiz.questions.length}`;
-        const start = document.createElement("button");
-        start.type = "button";
+        const start = document.createElement("a");
         start.className = "smart-quiz-next";
-        start.textContent = "Start quiz";
-        start.addEventListener("click", () => {
-          renderQuizWidget(active, quiz, (score) => recordQuizCompletion(quiz, score));
-          active.scrollIntoView({ behavior: "smooth", block: "start" });
-        });
+        start.href = `quiz.html?id=${encodeURIComponent(quiz.id)}`;
+        start.textContent = "Open";
         card.append(heading, details, start);
         list.append(card);
       });
@@ -374,7 +385,6 @@ export function initializeQuizTab(studentProfile = null) {
     try {
       const quiz = await generateQuiz(topic, "", studentProfile);
       const result = await saveAndSyncQuiz(quiz);
-      renderQuizWidget(active, result.quiz, (score) => recordQuizCompletion(result.quiz, score));
       topicInput.value = "";
       status.textContent = result.syncError
         ? `Quiz saved on this device. Firebase sync failed: ${result.syncError.message}`

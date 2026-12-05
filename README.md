@@ -4,7 +4,7 @@
 
 StudyMate AI helps students explore tricky topics with clear, encouraging explanations. Ask a question or attach a study image. It includes a landing page, an AI chat, and a page about the people behind the project.
 
-**This project is deployed on Vercel.** The website is served as static files, and chat requests run through a Vercel serverless function. There is no local web server in this project.
+StudyMate is a static HTML, CSS, and vanilla JavaScript app. Chat, topic classification, and quiz generation connect directly from the browser to Ollama running locally at `http://localhost:11434`; no cloud AI key or serverless AI function is required.
 
 ## What it can do
 
@@ -33,67 +33,28 @@ AI can make mistakes, even when it sounds confident. Check important facts, calc
 | [`quiz.html`](quiz.html) | Open and complete a locally saved Smart Quiz. |
 | [`creators.html`](creators.html) | Information about the creator. |
 
-## Deploy on Vercel
+## Run locally with Ollama
 
-### 1. Import the repository
+1. Install Ollama and start the Ollama app, or run `ollama serve`.
+2. Download a local model, for example `ollama pull qwen2.5:7b`.
+3. Serve this repository's static files over HTTP and open `chat.html`. In **Settings → Local AI (Ollama)**, refresh the model list and select an installed model.
+4. Confirm the chat header says **Ollama Ready**. Chat, topic suggestions, and quiz generation then run against the local Ollama API.
 
-In Vercel, import the Git repository containing this project. Set the **Root Directory** to the folder containing `vercel.json` and `index.html`. Use the **Other** framework preset; this is a static HTML project with a Vercel Function, not a Node server.
-
-The pages are static files; `package.json` is used only to build Tailwind CSS and assemble the landing-page stylesheet. Vercel serves `index.html` and the other static assets from the project root. The generated stylesheets are committed, so deployment does not require a build command.
-
-To regenerate the Tailwind stylesheet after changing page markup or utility classes, install the development dependencies with `npm install` and run `npm run build:css`. This also rebuilds `css/homepage.bundle.css` from the Tailwind, theme, and homepage stylesheets used by the landing page. During development, `npm run watch:css` rebuilds the Tailwind stylesheet when source files change; run `npm run build:homepage-css` afterward to refresh the landing-page bundle. Commit the generated stylesheets with your changes.
-
-### 2. Add the Groq API key to Vercel
-
-In **Project → Settings → Environment Variables**, create:
-
-| Name | Value |
-| --- | --- |
-| `GROQ_API_KEY` | Your Groq API key |
-
-Select every environment you use, such as **Production**, **Preview**, and **Development**. Save the variable.
-
-The function reads `process.env.GROQ_API_KEY` directly. It does not read `.env` files. This value must remain a server-side Vercel environment variable; never add it to HTML or browser JavaScript.
-
-### Offline data storage
+The browser must be able to reach Ollama at `http://localhost:11434`. If the browser blocks requests because of CORS, set `OLLAMA_ORIGINS="*"` for Ollama and restart it. This allows requests from all origins, so only do this on a trusted device/network. Hosted copies of the static site still require Ollama on the same computer as the browser.
 
 StudyMate creates the `StudyMateOfflineDB` IndexedDB database in the browser. Profile and progress, chat history, covered topics, and individual MCQ attempts stay on that device; Firebase Auth and Firestore are not used. If browser storage is unavailable or blocked, the app falls back to in-memory storage for the current page session. Use **Settings → Study data backup** to export or import a JSON backup. A new browser or device starts with a separate local profile unless you restore a backup there.
 
 A newly covered topic awards 35 XP once, a meaningful chat message awards 2 XP with a 60-second cooldown and 20-XP daily cap, focused chat engagement awards 2 XP per active minute (60-minute daily cap), and a correct quiz answer awards 10 XP (250-XP daily cap). Ranks have five divisions per tier, progress from Rookie through Grandmaster, and reach Legendary at 3,000 XP. These client-calculated scores are not tamper-proof. Leaderboards are local to the current browser and are not shared across devices.
 
-### 3. Deploy the current commit
+`package.json` is used only to build the committed stylesheets. Run `npm install` and `npm run build:css` to regenerate them after changing Tailwind classes or page styles.
 
-Push the changes to the Git branch connected to Vercel, then wait for a **new deployment of that commit** to finish. If you add or change an environment variable, redeploy afterward—existing deployments do not automatically receive updated variables.
+## How local AI works
 
-### 4. Check the deployment
-
-- Open the new deployment and verify the homepage loads.
-- Open `/api/chat` in a browser. A `405` response saying “Use POST to send a chat message” is expected for a browser GET; it confirms Vercel routed the request to the function.
-- Open `/api/topics` in a browser. A `405` response saying “Use POST to check a study topic” is expected for a browser GET.
-- Open `/api/quiz` in a browser. A `405` response saying “Use POST to create a quiz” is expected for a browser GET.
-- Try a question in the chat. If the function responds that `GROQ_API_KEY` is not configured, check that the variable was saved for that deployment’s environment and redeploy.
-
-If you still see a message saying requests are only accepted from this computer, you are not receiving this version of the code. That response came from the removed local server. In Vercel, check **Deployments** and confirm the URL points to the latest deployment built from the commit containing `api/chat.js` and `vercel.json`. Also confirm the project’s Root Directory is correct and that the deployment succeeded.
-
-## How chat works
-
-1. `js/user-profile.js` loads the selected local display name and optional grade from IndexedDB.
-2. `js/chat.js` sends the current conversation, optional study image, and profile context to `POST /api/chat`.
-3. Vercel routes that request to `api/chat.js`.
-4. `api/chat.js` checks the HTTP method and JSON body, then sends the chat request to `lib/chat-api.js`.
-5. `lib/chat-api.js` validates messages and profile data, then sends the request to Groq with instructions to tailor explanations to the student's grade.
-6. After a successful reply, `js/chat.js` starts a background topic check through `POST /api/topics`.
-7. `api/topics.js` validates the request, and `lib/topic-api.js` asks Groq to match the conversation to an existing topic or return a new concise label.
-8. `js/local-db.js` saves topic labels, chats, activity, MCQ attempts, and profile progress in IndexedDB (or the in-memory fallback).
-9. `js/activity.js` awards first-time topic XP and applies daily XP caps to chat, active study time, and correct quiz answers.
-10. `js/quiz.js` loads on demand for the chat Quick Quiz action or Smart Quiz tab; both use `POST /api/quiz` and the same interactive quiz widget.
-11. `lib/quiz-api.js` asks Groq for exactly five JSON questions and validates the response. Quizzes and individual answer attempts are saved locally in IndexedDB.
-
-The function accepts up to 40 messages, limits user messages to 4,000 characters and assistant history messages to 16,000 characters, and validates image uploads. Images are limited to 4 MB and supported formats are PNG, JPEG, and WebP. The function is configured for a maximum duration of 60 seconds, subject to the project’s Vercel plan limits.
+`js/local-ai.js` checks installed models through Ollama's `/api/tags`, streams chat from `/api/chat`, and requests structured JSON for topic classification and quizzes. The selected model and Ollama address are stored with the local profile. `js/chat.js` streams replies directly into the chat and saves conversations locally; `js/quiz.js` validates and adapts generated questions for the existing quiz UI. `js/local-db.js` stores topics, chats, activity, MCQ attempts, and profile progress in IndexedDB (or its in-memory fallback).
 
 ### Privacy and usage
 
-The deployed chat, topic-check, and quiz-generation endpoints require an internet connection and send prompts to Groq; IndexedDB-backed study data remains local to the browser. Chat requests may include the local profile's display name and grade for personalization. Chat transcripts, generated quizzes, MCQ attempts, activity, and progress are not uploaded to a database. Topic checking uses up to six recent text messages and existing topic labels; image attachments are not included in this background topic-check request. Messages and attached images are sent to Groq to generate answers. Quiz topics, recent chat context for chat-generated quizzes, and grade context may also be sent to Groq. JSON backups contain the local study data, so keep exported files private. Do not send passwords, sensitive personal information, or other private material. Check your Groq account’s usage limits and Vercel traffic controls to help prevent unexpected usage.
+AI prompts, attached images, and quiz/topic requests are sent directly to the Ollama instance configured in Settings; the app does not send them to a cloud AI provider. Study data is stored in this browser's IndexedDB and is not uploaded to a database. JSON backups contain local study data, so keep exported files private. Do not send passwords or sensitive personal information to any model.
 
 ## Project structure
 
@@ -103,21 +64,11 @@ studymate-ai/
 ├── chat.html            # Chat interface
 ├── account.html         # Optional local profile setup
 ├── creators.html        # Creator information
-├── api/
-│   ├── chat.js          # Vercel serverless endpoint: POST /api/chat
-│   ├── topics.js        # Background topic classification endpoint
-│   └── quiz.js          # Smart Quiz generation endpoint
 ├── firestore.rules      # Legacy Firebase rules (not used by the offline app)
 ├── tests/
-│   ├── topic-api.test.js      # Topic API validation and response tests
-│   ├── quiz-api.test.js       # Quiz API validation and response tests
+│   ├── local-ai.test.mjs     # Ollama request, streaming, and JSON response tests
 │   ├── local-db.test.mjs     # IndexedDB/fallback, backup, and XP persistence tests
-│   └── rank-system.test.mjs   # XP rank boundary and progression tests
-├── lib/
-│   ├── chat-api.js      # Chat validation and Groq request handling
-│   ├── topic-api.js     # Topic validation and classification
-│   └── quiz-api.js      # Quiz validation and Groq request handling
-├── vercel.json          # Vercel Function configuration
+│   └── rank-system.test.mjs  # XP rank boundary and progression tests
 ├── contribute.md        # Contribution guidelines
 ├── LICENSE              # Project license
 ├── css/
@@ -130,12 +81,14 @@ studymate-ai/
 │   └── themes.css       # Shared theme styles and controls
 └── js/
     ├── activity.js      # Local activity records and XP awards
+    ├── local-ai.js      # Direct Ollama client and streaming/JSON helpers
     ├── local-db.js      # IndexedDB persistence, fallback, migration, and backups
     ├── rank-system.mjs  # Shared XP thresholds and rank calculation
     ├── user-profile.js  # Local display-name and optional grade profile
     ├── account.js       # Optional profile setup flow
-    ├── chat.js          # Chat UI, image preparation, and background topic checks
+    ├── chat.js          # Chat UI, streamed local answers, and topic classification
     ├── quiz.js          # Shared lazy-loaded quiz widget and local quiz vault
+    ├── chat-settings.js # Local profile and Ollama model settings
     ├── chat-storage.js  # Legacy localStorage migration keys
     ├── dashboard.js     # Local activity and leaderboard dashboard
     ├── firebase.js      # Disabled compatibility exports
@@ -145,12 +98,9 @@ studymate-ai/
 
 ### Main implementation files
 
-- **`api/chat.js`** is the Vercel Function. It accepts JSON `POST` requests at `/api/chat` and returns JSON responses.
-- **`api/topics.js`** accepts background topic-classification requests for signed-in chat users.
-- **`api/quiz.js`** accepts quiz-generation requests for the chat and Smart Quiz tab.
-- **`lib/chat-api.js`** holds the chat validation, Groq API request, and upstream error handling shared by the function.
-- **`lib/topic-api.js`** validates topic-check requests and asks Groq to identify or match a study topic.
-- **`lib/quiz-api.js`** validates strict five-question JSON responses from Groq.
+- **`js/local-ai.js`** checks Ollama availability and installed models, streams chat responses, and generates structured JSON directly from the selected local model.
+- **`js/chat-settings.js`** stores the Ollama base URL and model in the local profile and lets users refresh the installed model list.
+- **`tests/local-ai.test.mjs`** covers NDJSON parsing, fenced JSON cleanup, and offline status handling; run it with `npm run test:ai`.
 - **`js/local-db.js`** stores profile, chat, topic, and MCQ data in IndexedDB, migrates existing browser data, and validates JSON backups.
 - **`js/activity.js`** stores local topic labels, game results, chat counts/timing, and XP progress.
 - **`js/rank-system.mjs`** calculates the tier, division, and progress from total XP; its unit tests run with `npm run test:rank`.
@@ -160,22 +110,19 @@ studymate-ai/
 - **`js/dashboard.js`** renders local activity, rank, XP, and leaderboard summaries and provides backup controls.
 - **`js/quiz.js`** provides the shared interactive quiz UI and stores the quiz vault and answer attempts locally.
 - **`firestore.rules`** restricts activity, topic, and quiz access to each record's owning Firebase user.
-- **`tests/topic-api.test.js`** covers topic request validation and model-response parsing; run it with `npm run test:topics`.
-- **`tests/quiz-api.test.js`** covers quiz request validation and model-response parsing; run it with `npm run test:quiz`.
-- **`vercel.json`** configures the chat function’s maximum duration.
 - **`js/chat.js`** handles the browser chat, prompt buttons, image preparation, and response formatting.
 - **`chat.html`** defines the chat form and message area.
 
 ## Technologies
 
-- Groq provides the AI model API; StudyMate AI is the product and site brand.
+- Ollama provides local AI inference; StudyMate AI is the product and site brand.
 - HTML, CSS, and vanilla JavaScript
-- Vercel static hosting and Node.js Functions
+- Static file hosting
 - Locally generated Tailwind CSS; KaTeX is loaded from a CDN on the chat page
 
 ## Contributing
 
-Pull requests are welcome for review. Keep changes focused, check the affected pages and Vercel Function in a deployment preview, and never include API keys or other secrets. See [`contribute.md`](contribute.md).
+Pull requests are welcome for review. Keep changes focused, check the affected pages and local Ollama integration, and never include credentials or other secrets. See [`contribute.md`](contribute.md).
 
 ## The creator behind the study buddy
 

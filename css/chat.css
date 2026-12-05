@@ -873,7 +873,79 @@ body {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
+  justify-content: space-between;
   padding: 0.45rem clamp(0.65rem, 2vw, 1rem);
+}
+
+.ollama-status {
+  max-width: min(75%, 22rem);
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.7rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ollama-status.is-online {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.ollama-status.is-offline {
+  border-color: #fecaca;
+  background: #fff7f7;
+  color: #b91c1c;
+}
+
+.ollama-offline-help {
+  display: grid;
+  gap: 0.3rem;
+  margin: 0.25rem clamp(1rem, 3vw, 2rem);
+  border: 1px solid #fed7aa;
+  border-radius: 0.8rem;
+  padding: 0.7rem 0.9rem;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.ollama-offline-help[hidden] {
+  display: none;
+}
+
+.ollama-settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+.settings-secondary-button {
+  min-height: 40px;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.7rem;
+  padding: 0.55rem 0.85rem;
+  background: white;
+  color: #334155;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+
+.settings-secondary-button:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.settings-secondary-button:disabled {
+  cursor: wait;
+  opacity: 0.65;
 }
 
 .activity-save-status {

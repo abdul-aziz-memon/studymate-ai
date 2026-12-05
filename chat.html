@@ -114,6 +114,11 @@
         <button id="sidebar-toggle-button" class="sidebar-toggle-button" type="button" aria-label="Open chat sidebar" aria-expanded="false" aria-controls="chat-history-list">
           <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.8"/></svg>
         </button>
+        <span id="ollama-status" class="ollama-status" role="status" aria-live="polite">Checking local Ollama…</span>
+      </div>
+      <div id="ollama-offline-help" class="ollama-offline-help" role="status" aria-live="polite" hidden>
+        <strong>Ollama is not reachable.</strong>
+        <span>Start the Ollama app or run <code>ollama serve</code>. If CORS blocks a page not served from localhost, set <code>OLLAMA_ORIGINS="*"</code> and restart Ollama.</span>
       </div>
       <p id="activity-save-status" class="activity-save-status" role="status" aria-live="polite"></p>
       <p id="topic-tracking-status" class="activity-save-status" role="status" aria-live="polite"></p>
@@ -169,7 +174,7 @@
             <button id="remove-image-button" type="button" class="rounded-lg px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-white hover:text-rose-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-500" aria-label="Remove attached image">Remove</button>
           </div>
           <div id="prompt-suggestions" class="prompt-suggestions" aria-label="Suggested next questions" aria-live="polite" hidden></div>
-          <p id="chat-help" class="chat-help">Your question and any attached image are sent securely through the StudyMate server. Chat history is saved in this browser; images aren't saved.</p>
+          <p id="chat-help" class="chat-help">Your prompt and any attached image are sent directly to Ollama running on your device. Chat history, including attachments, is saved locally in this browser.</p>
       </form>
       </div>
 
@@ -239,6 +244,22 @@
               <span class="settings-account-avatar" id="settings-account-avatar" aria-hidden="true">S</span>
               <div><strong id="settings-account-name">Learner</strong><span id="settings-account-email"></span></div>
             </div>
+
+            <form id="ollama-settings-form" class="settings-form">
+              <h3>Local AI (Ollama)</h3>
+              <label for="ollama-base-url">Ollama address</label>
+              <input id="ollama-base-url" name="baseUrl" type="url" value="http://localhost:11434" required>
+              <label for="ollama-model">Installed model</label>
+              <select id="ollama-model" name="model" required>
+                <option value="">Check Ollama for installed models</option>
+              </select>
+              <p class="settings-note">Ollama must be running on this device. Prompts stay on your machine and are sent directly to its local API.</p>
+              <p id="ollama-settings-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
+              <div class="ollama-settings-actions">
+                <button id="ollama-refresh-models" class="settings-secondary-button" type="button">Refresh models</button>
+                <button class="settings-primary-button" type="submit">Save AI settings</button>
+              </div>
+            </form>
 
             <form id="profile-form" class="settings-form">
               <h3>Study profile</h3>

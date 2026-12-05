@@ -1,19 +1,7 @@
 import { collection, deleteDoc, doc, getDocs, query, runTransaction, serverTimestamp, setDoc, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { auth, db } from "./firebase.js";
-import { getRankFromXP } from "./rank-system.mjs";
-
-const XP_REWARDS = {
-  topic: 35,
-  chatMessage: 2,
-  activeChatMinute: 2,
-  correctAnswer: 10
-};
-const DAILY_XP_LIMITS = {
-  chatMessages: 20,
-  activeChatMinutes: 60,
-  quiz: 250
-};
+import { calculateLegacyXP, getRankFromXP, MAX_XP, XP_DAILY_LIMITS, XP_REWARDS } from "./rank-system.mjs";
 
 function getUtcDateKey(timestamp) {
   return new Date(timestamp).toISOString().slice(0, 10);
@@ -51,23 +39,23 @@ async function updateXp(rewardType, requestedXp, reason) {
     let reward = 0;
     if (rewardType === "chatMessages") {
       const lastMessageAt = sameDay && Number.isSafeInteger(profile.chatXpLastAtMs) ? profile.chatXpLastAtMs : 0;
-      if (dailyValues.chatMessageXpToday < DAILY_XP_LIMITS.chatMessages && now - lastMessageAt >= 60000) {
-        reward = Math.min(requestedXp, DAILY_XP_LIMITS.chatMessages - dailyValues.chatMessageXpToday);
+      if (dailyValues.chatMessageXpToday < XP_DAILY_LIMITS.chatMessages && now - lastMessageAt >= 60000) {
+        reward = Math.min(requestedXp, XP_DAILY_LIMITS.chatMessages - dailyValues.chatMessageXpToday);
         dailyValues.chatMessageXpToday += reward;
       }
     } else if (rewardType === "activeChatMinutes") {
-      const minutes = Math.min(requestedXp, DAILY_XP_LIMITS.activeChatMinutes - dailyValues.activeChatMinutesToday);
+      const minutes = Math.min(requestedXp, XP_DAILY_LIMITS.activeChatMinutes - dailyValues.activeChatMinutesToday);
       reward = Math.max(0, minutes) * XP_REWARDS.activeChatMinute;
       dailyValues.activeChatMinutesToday += Math.max(0, minutes);
     } else if (rewardType === "quiz") {
-      reward = Math.min(requestedXp, DAILY_XP_LIMITS.quiz - dailyValues.quizXpToday);
+      reward = Math.min(requestedXp, XP_DAILY_LIMITS.quizXP - dailyValues.quizXpToday);
       reward = Math.max(0, reward);
       dailyValues.quizXpToday += reward;
     }
 
     if (reward > 0) {
       transaction.update(profileRef, {
-        xp: Math.min(1000000000, (Number.isSafeInteger(profile.xp) && profile.xp >= 0 ? profile.xp : 0) + reward),
+        xp: Math.min(MAX_XP, (Number.isSafeInteger(profile.xp) && profile.xp >= 0 ? profile.xp : 0) + reward),
         xpDailyDate: dateKey,
         ...dailyValues,
         ...(rewardType === "chatMessages" ? { chatXpLastAtMs: now } : {})
@@ -105,6 +93,38 @@ export async function awardQuizXp(correctAnswers) {
     return 0;
   }
   return updateXp("quiz", correctAnswers * XP_REWARDS.correctAnswer, "correct answers");
+}
+
+export async function backfillLegacyXP(topics, activityRecords, quizzes) {
+  if (!Array.isArray(topics) || !Array.isArray(activityRecords) || !Array.isArray(quizzes)) {
+    throw new Error("Existing study progress could not be calculated.");
+  }
+  if (!db) {
+    throw new Error("Firebase is not configured, so existing XP cannot be saved.");
+  }
+
+  const user = await getSignedInUser();
+  const profileRef = doc(db, "users", user.uid);
+  const legacyXP = calculateLegacyXP({ topics, activityRecords, quizzes });
+  return runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(profileRef);
+    if (!snapshot.exists()) {
+      throw new Error("Your study profile could not be found, so existing XP was not saved.");
+    }
+
+    const profile = snapshot.data();
+    const currentXP = Number.isSafeInteger(profile.xp) && profile.xp >= 0 ? profile.xp : 0;
+    if (Number.isSafeInteger(profile.xpBackfilledAtMs) && profile.xpBackfilledAtMs > 0) {
+      return currentXP;
+    }
+
+    const xp = Math.max(currentXP, legacyXP);
+    transaction.update(profileRef, {
+      xp,
+      xpBackfilledAtMs: Date.now()
+    });
+    return xp;
+  });
 }
 
 function getSignedInUser() {
@@ -225,6 +245,9 @@ export async function loadQuizRecords() {
       return {
         id: quiz.id,
         attempts: Number.isSafeInteger(data.attempts) && data.attempts >= 0 ? data.attempts : 0,
+        bestScore: Number.isSafeInteger(data.bestScore) && data.bestScore >= 0 && data.bestScore <= 5
+          ? data.bestScore
+          : 0,
         totalScore: Number.isSafeInteger(data.totalScore) && data.totalScore >= 0 && data.totalScore <= data.attempts * 5
           ? data.totalScore
           : 0
@@ -352,10 +375,10 @@ export async function saveCoveredTopic(topicTitle, expectedUserId) {
     const profile = profileSnapshot.data();
     transaction.set(topicRef, { title, coveredAtMs: Date.now() });
     transaction.update(profileRef, {
-      xp: Math.min(1000000000, (Number.isSafeInteger(profile.xp) && profile.xp >= 0 ? profile.xp : 0) + XP_REWARDS.topic),
+      xp: Math.min(MAX_XP, (Number.isSafeInteger(profile.xp) && profile.xp >= 0 ? profile.xp : 0) + XP_REWARDS.topicCompletion),
       topicsLearnedCount: Math.min(1000000, (Number.isSafeInteger(profile.topicsLearnedCount) ? profile.topicsLearnedCount : 0) + 1)
     });
-    return XP_REWARDS.topic;
+    return XP_REWARDS.topicCompletion;
   });
   dispatchXpAwarded(awardedXp, "topic completed");
   return { awardedXp, added: awardedXp > 0 };

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getRankFromXP, LEGENDARY_XP } from "../js/rank-system.mjs";
+import { calculateLegacyXP, getRankFromXP, LEGENDARY_XP } from "../js/rank-system.mjs";
 
 test("rank divisions advance through each tier with bounded progress", () => {
   assert.deepEqual(
@@ -33,4 +33,21 @@ test("rank helper clamps invalid and negative XP and caps at Legendary", () => {
   assert.equal(legendary.division, null);
   assert.equal(legendary.nextTierXP, null);
   assert.equal(legendary.progressPercent, 100);
+});
+
+test("legacy progress is recalculated with per-day chat caps", () => {
+  const firstDay = Date.UTC(2024, 0, 1);
+  const secondDay = Date.UTC(2024, 0, 2);
+  const xp = calculateLegacyXP({
+    topics: [{}, {}],
+    quizzes: [{ totalScore: 3 }, { bestScore: 2 }],
+    activityRecords: [
+      { type: "chat", startedAtMs: firstDay, messagesSent: 8, durationSeconds: 4000 },
+      { type: "chat", startedAtMs: firstDay + 1000, messagesSent: 8, durationSeconds: 3200 },
+      { type: "chat", startedAtMs: secondDay, messagesSent: 2, durationSeconds: 120 },
+      { type: "game", startedAtMs: secondDay, messagesSent: 100, durationSeconds: 10000 }
+    ]
+  });
+  assert.equal(xp, 268);
+  assert.equal(calculateLegacyXP(), 0);
 });

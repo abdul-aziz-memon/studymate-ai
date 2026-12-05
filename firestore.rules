@@ -110,7 +110,7 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'displayName', 'grade', 'updatedAtMs', 'xp', 'topicsLearnedCount',
           'xpDailyDate', 'chatMessageXpToday', 'activeChatMinutesToday',
-          'quizXpToday', 'chatXpLastAtMs'
+          'quizXpToday', 'chatXpLastAtMs', 'xpBackfilledAtMs'
         ])
         && data.keys().hasAll(['displayName', 'grade', 'updatedAtMs'])
         && data.displayName is string
@@ -148,6 +148,10 @@ service cloud.firestore {
         && (
           !data.keys().hasAny(['chatXpLastAtMs'])
           || (data.chatXpLastAtMs is int && data.chatXpLastAtMs >= 0)
+        )
+        && (
+          !data.keys().hasAny(['xpBackfilledAtMs'])
+          || (data.xpBackfilledAtMs is int && data.xpBackfilledAtMs >= 0)
         );
     }
 

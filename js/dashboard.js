@@ -8,6 +8,7 @@ import {
   getCompletedQuizCount,
   getSmartQuizScore,
   getStudyTimeSeconds,
+  backfillLegacyXP,
   updateLeaderboardEntry
 } from "./activity.js";
 import { getUserProfile, isCompleteUserProfile } from "./user-profile.js";
@@ -455,13 +456,22 @@ if (!auth) {
       topicsMessage.textContent = `Could not load topics: ${topicsResult.reason.message}`;
     }
 
+    let dashboardXP = profile.xp;
     let updateError = null;
     if (activityResult.status === "fulfilled" && topicsResult.status === "fulfilled" && quizResult.status === "fulfilled") {
       try {
-        await updateLeaderboardEntry(name, activityResult.value, topicsResult.value, quizResult.value, profile.xp);
+        dashboardXP = await backfillLegacyXP(topicsResult.value, activityResult.value, quizResult.value);
+        renderRankProgress(dashboardXP);
+      } catch (error) {
+        console.error("Could not recalculate existing study XP.", error);
+        message.textContent = `Could not recalculate existing XP: ${error.message}`;
+        updateError = error;
+      }
+      try {
+        await updateLeaderboardEntry(name, activityResult.value, topicsResult.value, quizResult.value, dashboardXP);
       } catch (error) {
         console.error("Could not update your leaderboard scores.", error);
-        updateError = error;
+        updateError = updateError || error;
       }
     } else {
       updateError = new Error("Some dashboard data could not be loaded, so your leaderboard may be out of date.");
@@ -476,7 +486,7 @@ if (!auth) {
       topicCount: topicsResult.status === "fulfilled" ? topicsResult.value.length : 0,
       studySeconds: activityResult.status === "fulfilled" ? getStudyTimeSeconds(activityResult.value) : 0,
       smartQuizScore: quizResult.status === "fulfilled" ? getSmartQuizScore(quizResult.value) : 0,
-      xp: profile.xp
+      xp: dashboardXP
     };
 
     try {

@@ -8,6 +8,7 @@
     "watch:css": "tailwindcss -i ./css/tailwind.input.css -o ./css/tailwind.css --watch",
     "test:rank": "node --test tests/rank-system.test.mjs",
     "test:ai": "node --test tests/local-ai.test.mjs",
+    "test:quiz": "node --test tests/quiz.test.mjs",
     "test:storage": "node --test tests/local-db.test.mjs tests/rank-system.test.mjs"
   },
   "devDependencies": {

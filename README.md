@@ -74,6 +74,7 @@ studymate-ai/
 ├── firestore.rules      # Legacy Firebase rules (not used by the offline app)
 ├── tests/
 │   ├── local-ai.test.mjs     # Ollama request, streaming, and JSON response tests
+│   ├── quiz.test.mjs         # Generated quiz answer and option normalization tests
 │   ├── local-db.test.mjs     # IndexedDB/fallback, backup, and XP persistence tests
 │   └── rank-system.test.mjs  # XP rank boundary and progression tests
 ├── scripts/
@@ -112,6 +113,7 @@ studymate-ai/
 - **`js/local-ai.js`** checks Ollama availability and installed models, streams chat responses, and generates structured JSON directly from the selected local model.
 - **`admin.html`** and **`js/admin.js`** provide the PIN-gated Ollama model selector and live response test.
 - **`tests/local-ai.test.mjs`** covers NDJSON parsing, fenced JSON cleanup, and offline status handling; run it with `npm run test:ai`.
+- **`tests/quiz.test.mjs`** verifies generated option labels are removed and the answer text determines the correct option; run it with `npm run test:quiz`.
 - **`js/local-db.js`** stores profile, chat, topic, and MCQ data in IndexedDB, migrates existing browser data, and validates JSON backups.
 - **`js/activity.js`** stores local topic labels, game results, chat counts/timing, and XP progress.
 - **`js/rank-system.mjs`** calculates the tier, division, and progress from total XP; its unit tests run with `npm run test:rank`.

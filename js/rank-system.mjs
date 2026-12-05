@@ -21,7 +21,7 @@ const tiers = [
   "Master",
   "Grandmaster"
 ];
-const divisions = ["V", "IV", "III", "II", "I"];
+const divisions = ["I", "II", "III", "IV", "V"];
 const tierColors = {
   Rookie: "#64748b",
   Veteran: "#0f766e",

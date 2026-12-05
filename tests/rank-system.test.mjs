@@ -9,15 +9,16 @@ test("rank divisions advance through each tier with bounded progress", () => {
     ))(getRankFromXP(0)),
     {
       tier: "Rookie",
-      division: "V",
-      fullRankLabel: "Rookie V",
+      division: "I",
+      fullRankLabel: "Rookie I",
       minTierXP: 0,
       nextTierXP: 100,
       progressPercent: 0
     }
   );
-  assert.equal(getRankFromXP(499).fullRankLabel, "Rookie I");
-  assert.equal(getRankFromXP(500).fullRankLabel, "Veteran V");
+  assert.equal(getRankFromXP(100).fullRankLabel, "Rookie II");
+  assert.equal(getRankFromXP(499).fullRankLabel, "Rookie V");
+  assert.equal(getRankFromXP(500).fullRankLabel, "Veteran I");
   assert.equal(getRankFromXP(575).progressPercent, 75);
   assert.deepEqual(
     [500, 1000, 1500, 2000, 2500].map((xp) => getRankFromXP(xp).tier),
@@ -27,7 +28,7 @@ test("rank divisions advance through each tier with bounded progress", () => {
 
 test("rank helper clamps invalid and negative XP and caps at Legendary", () => {
   assert.equal(getRankFromXP(-50).currentXP, 0);
-  assert.equal(getRankFromXP(Number.NaN).fullRankLabel, "Rookie V");
+  assert.equal(getRankFromXP(Number.NaN).fullRankLabel, "Rookie I");
   const legendary = getRankFromXP(LEGENDARY_XP + 500);
   assert.equal(legendary.fullRankLabel, "Legendary");
   assert.equal(legendary.division, null);

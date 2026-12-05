@@ -683,6 +683,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
 
+  function renderStreamingMarkdown(container, text) {
+    container.replaceChildren();
+    appendMarkdownBlocks(container, text);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
   function addMessage(text, role, extraClass = "", markdown = false, imageUrl = null) {
     const row = document.createElement("div");
     const bubble = document.createElement("div");
@@ -1311,6 +1317,13 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
       let answer = "";
       const streamBubble = thinkingMessage.lastElementChild;
+      let markdownFrame = null;
+      const renderPendingMarkdown = () => {
+        markdownFrame = null;
+        streamBubble.classList.remove("thinking-message");
+        streamBubble.classList.add("markdown-content");
+        renderStreamingMarkdown(streamBubble, answer);
+      };
       await streamLocalChat({
         messages: [
           { role: "system", content: systemPrompt },
@@ -1320,18 +1333,22 @@ document.addEventListener("DOMContentLoaded", async () => {
         signal: chatRequestController.signal,
         onToken(token) {
           answer += token;
-          streamBubble.textContent = answer;
-          scrollToLatestMessage();
+          if (markdownFrame === null) {
+            markdownFrame = window.requestAnimationFrame(renderPendingMarkdown);
+          }
         }
       });
+      if (markdownFrame !== null) {
+        window.cancelAnimationFrame(markdownFrame);
+        markdownFrame = null;
+      }
       if (typeof answer !== "string" || !answer.trim()) {
         throw new Error("Ollama returned an empty reply. Please try another prompt or model.");
       }
 
       streamBubble.classList.remove("thinking-message");
       streamBubble.classList.add("markdown-content");
-      streamBubble.replaceChildren();
-      appendMarkdownBlocks(streamBubble, answer.trim());
+      renderStreamingMarkdown(streamBubble, answer.trim());
       if (image) {
         conversation.forEach((message) => {
           delete message.image;

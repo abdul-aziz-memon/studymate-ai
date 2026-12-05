@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8fafc">
+  <meta name="description" content="Configure and test StudyMate's local Ollama model.">
+  <title>AI Admin — StudyMate</title>
+  <link rel="stylesheet" href="css/themes.css">
+  <link rel="stylesheet" href="css/admin.css">
+  <script type="module" src="js/admin.js"></script>
+</head>
+<body class="admin-page">
+  <main class="admin-shell">
+    <header class="admin-header">
+      <a class="admin-brand" href="index.html">StudyMate AI</a>
+      <a class="admin-back-link" href="chat.html">Back to chat</a>
+    </header>
+
+    <section id="admin-pin-gate" class="admin-card" aria-labelledby="admin-title">
+      <p class="admin-eyebrow">LOCAL CONFIGURATION</p>
+      <h1 id="admin-title">AI Admin</h1>
+      <p class="admin-description">Enter the admin PIN to manage the local Ollama model.</p>
+      <form id="admin-pin-form" class="admin-form">
+        <label for="admin-pin">Admin PIN</label>
+        <input id="admin-pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+        <p id="admin-pin-feedback" class="admin-feedback" role="alert" aria-live="polite"></p>
+        <button class="admin-primary-button" type="submit">Unlock admin</button>
+      </form>
+      <p class="admin-security-note">This PIN is a convenience lock only. Because this app runs entirely in your browser, it cannot protect settings from someone who can inspect the local files.</p>
+    </section>
+
+    <section id="admin-panel" class="admin-card" aria-labelledby="admin-panel-title" hidden>
+      <p class="admin-eyebrow">LOCAL CONFIGURATION</p>
+      <h1 id="admin-panel-title">Ollama model</h1>
+      <p class="admin-description">Choose the default model used by chat, topic suggestions, and quiz generation.</p>
+
+      <div id="ollama-admin-status" class="admin-status" role="status" aria-live="polite">Check Ollama to list installed models.</div>
+      <p id="ollama-admin-help" class="admin-offline-help" hidden>Start the Ollama app or run <code>ollama serve</code>. If CORS blocks this page, set <code>OLLAMA_ORIGINS="*"</code> and restart Ollama.</p>
+
+      <form id="ollama-admin-form" class="admin-form">
+        <label for="ollama-admin-base-url">Ollama address</label>
+        <input id="ollama-admin-base-url" name="baseUrl" type="url" value="http://localhost:11434" required>
+
+        <label for="ollama-admin-model">Installed model</label>
+        <select id="ollama-admin-model" name="model" required>
+          <option value="">Refresh models to choose</option>
+        </select>
+
+        <p id="ollama-admin-feedback" class="admin-feedback" role="status" aria-live="polite"></p>
+        <div class="admin-actions">
+          <button id="ollama-refresh-models" class="admin-secondary-button" type="button">Refresh models</button>
+          <button id="ollama-save-settings" class="admin-primary-button" type="submit">Save default model</button>
+        </div>
+      </form>
+
+      <section class="admin-test" aria-labelledby="ai-test-title">
+        <h2 id="ai-test-title">Test the selected model</h2>
+        <p>Send a short prompt and confirm the model responds with “WORKING”.</p>
+        <button id="ollama-run-test" class="admin-primary-button" type="button" disabled>Run AI test</button>
+        <pre id="ollama-test-result" class="admin-test-result" role="status" aria-live="polite">No test run yet.</pre>
+      </section>
+      <p class="admin-security-note">The PIN only hides this page's controls; it is not server-side authentication. Do not store secrets here.</p>
+    </section>
+  </main>
+</body>
+</html>

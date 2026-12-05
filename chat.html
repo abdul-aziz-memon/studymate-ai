@@ -245,21 +245,11 @@
               <div><strong id="settings-account-name">Learner</strong><span id="settings-account-email"></span></div>
             </div>
 
-            <form id="ollama-settings-form" class="settings-form">
-              <h3>Local AI (Ollama)</h3>
-              <label for="ollama-base-url">Ollama address</label>
-              <input id="ollama-base-url" name="baseUrl" type="url" value="http://localhost:11434" required>
-              <label for="ollama-model">Installed model</label>
-              <select id="ollama-model" name="model" required>
-                <option value="">Check Ollama for installed models</option>
-              </select>
-              <p class="settings-note">Ollama must be running on this device. Prompts stay on your machine and are sent directly to its local API.</p>
-              <p id="ollama-settings-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
-              <div class="ollama-settings-actions">
-                <button id="ollama-refresh-models" class="settings-secondary-button" type="button">Refresh models</button>
-                <button class="settings-primary-button" type="submit">Save AI settings</button>
-              </div>
-            </form>
+            <section class="settings-form" aria-labelledby="admin-settings-title">
+              <h3 id="admin-settings-title">AI administration</h3>
+              <p class="settings-note">Choose the Ollama model and run a connection test on the PIN-protected admin page.</p>
+              <a class="settings-primary-button settings-admin-link" href="admin.html">Open AI admin</a>
+            </section>
 
             <form id="profile-form" class="settings-form">
               <h3>Study profile</h3>

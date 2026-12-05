@@ -131,7 +131,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           ? "no models installed"
           : settings.model && status.models.includes(settings.model)
             ? settings.model
-            : "choose a model in Settings";
+            : "choose a model in Admin";
         ollamaStatus.textContent = `Ollama Ready • ${model}`;
         ollamaStatus.classList.add("is-online");
         if (ollamaOfflineHelp) ollamaOfflineHelp.hidden = true;
@@ -148,7 +148,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
   }
   void updateOllamaStatus();
-  window.addEventListener("studymate:ollama-settings-updated", updateOllamaStatus);
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) void updateOllamaStatus();
+  });
   let studentProfile = null;
   const profileReady = loadCurrentUserProfile().then((account) => {
     if (account && (account.profile.displayName || account.profile.name) && !isCompleteUserProfile(account.profile)) {

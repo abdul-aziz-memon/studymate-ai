@@ -23,7 +23,7 @@ async function resolveSettings(model, baseUrl) {
   const profile = await getUserProfile();
   const selectedModel = model || profile.ollamaModel || "";
   if (!selectedModel) {
-    throw new Error("Choose an installed Ollama model in StudyMate settings.");
+    throw new Error("No Ollama model is saved for this browser origin. Open Admin from this same site address, select an installed model, and save it.");
   }
   return {
     model: selectedModel,

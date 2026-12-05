@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import {
   checkOllamaStatus,
   generateLocalJSON,
+  getLocalAISettings,
   saveLocalAISettings,
   streamLocalChat
 } from "../js/local-ai.js";
+import { exportAllDataJSON, getUserProfile } from "../js/local-db.js";
 
 async function useFetch(fakeFetch, callback) {
   const originalFetch = globalThis.fetch;
@@ -87,4 +89,20 @@ test("checkOllamaStatus reads installed model names", async () => {
   }), { headers: { "Content-Type": "application/json" } }), () => checkOllamaStatus());
 
   assert.deepEqual(status, { online: true, models: ["qwen2.5:7b", "llama3.2:3b"] });
+});
+
+test("selected Ollama settings persist in the IndexedDB profile and backup", async () => {
+  await saveLocalAISettings({ baseUrl: "http://127.0.0.1:11434/", model: "llama3.2:3b" });
+
+  assert.deepEqual(await getLocalAISettings(), {
+    baseUrl: "http://127.0.0.1:11434",
+    model: "llama3.2:3b"
+  });
+  const profile = await getUserProfile();
+  assert.equal(profile.ollamaModel, "llama3.2:3b");
+  assert.equal(profile.ollamaBaseUrl, "http://127.0.0.1:11434");
+
+  const backup = JSON.parse(await exportAllDataJSON());
+  assert.equal(backup.data.profile[0].ollamaModel, "llama3.2:3b");
+  assert.equal(backup.data.profile[0].ollamaBaseUrl, "http://127.0.0.1:11434");
 });

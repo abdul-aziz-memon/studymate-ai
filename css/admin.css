@@ -1,0 +1,236 @@
+.admin-page {
+  min-height: 100vh;
+  margin: 0;
+  padding: clamp(1rem, 4vw, 2.5rem);
+  background:
+    radial-gradient(ellipse at 50% 0, color-mix(in srgb, var(--theme-primary, #4f46e5) 10%, transparent), transparent 55%),
+    #f8fafc;
+  color: #0f172a;
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.admin-shell {
+  width: min(100%, 620px);
+  margin: 0 auto;
+}
+
+.admin-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.25rem;
+}
+
+.admin-brand {
+  color: #312e81;
+  font-size: 0.95rem;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.admin-back-link {
+  color: #475569;
+  font-size: 0.8rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.admin-back-link:hover,
+.admin-brand:hover {
+  text-decoration: underline;
+}
+
+.admin-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 1.25rem;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  background: white;
+  box-shadow: 0 18px 55px rgb(15 23 42 / 7%);
+}
+
+.admin-card[hidden] {
+  display: none;
+}
+
+.admin-eyebrow {
+  margin: 0 0 0.4rem;
+  color: #6366f1;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.admin-card h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 4vw, 2rem);
+}
+
+.admin-description {
+  margin: 0.5rem 0 1.25rem;
+  color: #64748b;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.admin-form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.admin-form label {
+  color: #334155;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.admin-form input,
+.admin-form select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.7rem;
+  padding: 0.65rem 0.75rem;
+  background: white;
+  color: #0f172a;
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.admin-form input:focus,
+.admin-form select:focus {
+  border-color: #6366f1;
+  outline: 3px solid #e0e7ff;
+}
+
+.admin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.admin-primary-button,
+.admin-secondary-button {
+  min-height: 42px;
+  border-radius: 0.7rem;
+  padding: 0.6rem 0.95rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.admin-primary-button {
+  border: 0;
+  background: linear-gradient(110deg, #4f46e5, #7c3aed);
+  color: white;
+}
+
+.admin-secondary-button {
+  border: 1px solid #cbd5e1;
+  background: white;
+  color: #334155;
+}
+
+.admin-primary-button:hover:not(:disabled) {
+  filter: brightness(0.96);
+}
+
+.admin-secondary-button:hover:not(:disabled) {
+  background: #f8fafc;
+}
+
+.admin-primary-button:disabled,
+.admin-secondary-button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.admin-feedback {
+  min-height: 0;
+  margin: 0;
+  color: #b45309;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.admin-feedback:empty {
+  display: none;
+}
+
+.admin-security-note {
+  margin: 1.25rem 0 0;
+  color: #64748b;
+  font-size: 0.72rem;
+  line-height: 1.55;
+}
+
+.admin-status,
+.admin-offline-help {
+  margin: 0 0 1rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.75rem;
+  padding: 0.75rem 0.9rem;
+  background: #f8fafc;
+  color: #475569;
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.admin-status.is-online {
+  border-color: #a7f3d0;
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.admin-status.is-offline,
+.admin-offline-help {
+  border-color: #fed7aa;
+  background: #fff7ed;
+  color: #9a3412;
+}
+
+.admin-offline-help[hidden] {
+  display: none;
+}
+
+.admin-test {
+  display: grid;
+  gap: 0.65rem;
+  margin-top: 1.5rem;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 1.25rem;
+}
+
+.admin-test h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.admin-test p {
+  margin: 0;
+  color: #64748b;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.admin-test-result {
+  min-height: 2.5rem;
+  overflow-wrap: anywhere;
+  margin: 0;
+  border-radius: 0.65rem;
+  padding: 0.75rem;
+  background: #f1f5f9;
+  color: #334155;
+  font: 0.78rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace;
+  white-space: pre-wrap;
+}
+
+.admin-test-result.is-pass {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.admin-test-result.is-fail {
+  background: #fff7ed;
+  color: #9a3412;
+}

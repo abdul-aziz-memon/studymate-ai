@@ -2,6 +2,7 @@
   "name": "studymate-ai",
   "private": true,
   "scripts": {
+    "start": "node scripts/serve-local.js",
     "build:css": "tailwindcss -i ./css/tailwind.input.css -o ./css/tailwind.css --minify && npm run build:homepage-css",
     "build:homepage-css": "node scripts/build-homepage-css.js",
     "watch:css": "tailwindcss -i ./css/tailwind.input.css -o ./css/tailwind.css --watch",

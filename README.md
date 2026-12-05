@@ -37,10 +37,13 @@ AI can make mistakes, even when it sounds confident. Check important facts, calc
 
 1. Install Ollama and start the Ollama app, or run `ollama serve`.
 2. Download a local model, for example `ollama pull qwen2.5:7b`.
-3. Serve this repository's static files over HTTP and open `chat.html`. In **Settings → Local AI (Ollama)**, refresh the model list and select an installed model.
-4. Confirm the chat header says **Ollama Ready**. Chat, topic suggestions, and quiz generation then run against the local Ollama API.
+3. In a terminal at the project folder, run `npm start`. This uses Node's built-in HTTP server and does not install or download packages.
+4. Open `http://127.0.0.1:4173/` in your browser, then choose **Chat**. In **Settings → Local AI (Ollama)**, refresh the model list and select an installed model.
+5. Confirm the chat header says **Ollama Ready**. Chat, topic suggestions, and quiz generation then run against the local Ollama API. Keep the terminal and Ollama running while you use the app; press **Ctrl+C** in the terminal to stop StudyMate.
 
 The browser must be able to reach Ollama at `http://localhost:11434`. If the browser blocks requests because of CORS, set `OLLAMA_ORIGINS="*"` for Ollama and restart it. This allows requests from all origins, so only do this on a trusted device/network. Hosted copies of the static site still require Ollama on the same computer as the browser.
+
+For offline use, install Ollama and download at least one model before disconnecting from the internet. StudyMate's chat, profile, and study data then run locally. The chat page currently loads KaTeX from a CDN, and the landing page uses a remote hero image; these optional assets will not load offline.
 
 StudyMate creates the `StudyMateOfflineDB` IndexedDB database in the browser. Profile and progress, chat history, covered topics, and individual MCQ attempts stay on that device; Firebase Auth and Firestore are not used. If browser storage is unavailable or blocked, the app falls back to in-memory storage for the current page session. Use **Settings → Study data backup** to export or import a JSON backup. A new browser or device starts with a separate local profile unless you restore a backup there.
 
@@ -69,6 +72,8 @@ studymate-ai/
 │   ├── local-ai.test.mjs     # Ollama request, streaming, and JSON response tests
 │   ├── local-db.test.mjs     # IndexedDB/fallback, backup, and XP persistence tests
 │   └── rank-system.test.mjs  # XP rank boundary and progression tests
+├── scripts/
+│   └── serve-local.js        # Dependency-free local HTTP server
 ├── contribute.md        # Contribution guidelines
 ├── LICENSE              # Project license
 ├── css/

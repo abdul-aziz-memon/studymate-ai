@@ -1,5 +1,5 @@
 import { isCompleteUserProfile, loadCurrentUserProfile } from "./user-profile.js";
-import { CHAT_HISTORY_STORAGE_KEY } from "./chat-storage.js";
+import { deleteChat as deleteStoredChat, getAllChats, saveChat as saveStoredChat } from "./local-db.js";
 
 const chatEndpoint = "/api/chat";
 let quizModulePromise = null;
@@ -73,7 +73,7 @@ async function saveActivityRecord(activityId, record) {
   return activity.saveActivityRecord(activityId, record);
 }
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
   if (activityInterval !== null) {
     window.clearInterval(activityInterval);
     activityInterval = null;
@@ -114,11 +114,11 @@ document.addEventListener("DOMContentLoaded", () => {
   const topicTrackingStatus = document.getElementById("topic-tracking-status");
   let studentProfile = null;
   const profileReady = loadCurrentUserProfile().then((account) => {
-    if (account && !isCompleteUserProfile(account.profile)) {
+    if (account && (account.profile.displayName || account.profile.name) && !isCompleteUserProfile(account.profile)) {
       window.location.replace("/account");
       return false;
     }
-    studentProfile = account?.profile || null;
+    studentProfile = account && isCompleteUserProfile(account.profile) ? account.profile : null;
     return true;
   }).catch((error) => {
     console.error("Could not load the current user's study profile.", error);
@@ -141,7 +141,7 @@ document.addEventListener("DOMContentLoaded", () => {
   let chatRequestController = null;
   let isDeletingChat = false;
   let selectedImage = null;
-  let activityTrackingEnabled = true;
+  const activityTrackingEnabled = true;
   let activityView = "chat";
   let activityStartedAtMs = Date.now();
   let activityElapsedMs = 0;
@@ -252,12 +252,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }, (error) => {
       if (queuedActivitySnapshot === snapshot) {
         queuedActivitySnapshot = "";
-      }
-      if (
-        ["auth/invalid-api-key", "auth/user-disabled", "auth/user-not-found", "auth/unauthorized-domain", "permission-denied", "unauthenticated"].includes(error.code)
-        || /firebase is not configured|could not load from firebase|sign in to save activity/i.test(error.message || "")
-      ) {
-        activityTrackingEnabled = false;
       }
       console.error("Could not save chat activity.", error);
       activitySaveStatus.textContent = error.message || "Could not save chat activity to your dashboard.";
@@ -677,21 +671,24 @@ document.addEventListener("DOMContentLoaded", () => {
     return title.length > 42 ? `${title.slice(0, 39).trimEnd()}...` : title;
   }
 
-  function loadChatSessions() {
+  async function loadChatSessions() {
     try {
-      const saved = localStorage.getItem(CHAT_HISTORY_STORAGE_KEY);
-      if (!saved) {
+      const savedChats = await getAllChats();
+      let legacy = null;
+      try {
+        legacy = typeof localStorage === "undefined" ? null : localStorage.getItem("studymate-chat-history-v1");
+      } catch {
+        legacy = null;
+      }
+      if (legacy) {
+        const parsed = JSON.parse(legacy);
+        if (!Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, "activeChatId")) {
+          savedActiveChatId = parsed.activeChatId;
+          hasSavedActiveChatId = true;
+        }
+      }
+      if (!savedChats.length) {
         return [];
-      }
-
-      const parsed = JSON.parse(saved);
-      const savedChats = Array.isArray(parsed) ? parsed : parsed?.chats;
-      if (!Array.isArray(savedChats)) {
-        throw new Error("Saved chat history has an invalid format.");
-      }
-      if (!Array.isArray(parsed) && Object.prototype.hasOwnProperty.call(parsed, "activeChatId")) {
-        savedActiveChatId = parsed.activeChatId;
-        hasSavedActiveChatId = true;
       }
 
       const validChats = savedChats.filter((chat) => (
@@ -730,15 +727,15 @@ document.addEventListener("DOMContentLoaded", () => {
         chatHistoryStatus.textContent = "Some saved conversations could not be loaded.";
       }
       return validChats;
-    } catch {
+    } catch (error) {
+      console.error("Could not load saved chats from IndexedDB.", error);
       chatHistoryStatus.textContent = "Chat history couldn't be read from this browser.";
       return [];
     }
   }
 
   function saveChatSessions() {
-    try {
-      const savedChats = chatSessions.map((chat) => ({
+    const savedChats = chatSessions.map((chat) => ({
         id: chat.id,
         title: chat.title,
         updatedAt: chat.updatedAt,
@@ -753,11 +750,12 @@ document.addEventListener("DOMContentLoaded", () => {
           return message;
         }),
       }));
-      localStorage.setItem(CHAT_HISTORY_STORAGE_KEY, JSON.stringify({ activeChatId, chats: savedChats }));
+    Promise.all(savedChats.map((chat) => saveStoredChat(chat))).then(() => {
       chatHistoryStatus.textContent = "";
-    } catch {
+    }).catch((error) => {
+      console.error("Could not save chats to IndexedDB.", error);
       chatHistoryStatus.textContent = "Chat history couldn't be saved in this browser.";
-    }
+    });
   }
 
   function renderChatHistory() {
@@ -933,9 +931,10 @@ document.addEventListener("DOMContentLoaded", () => {
       });
       const { activity, error } = await activityApiPromise;
       if (error) {
-        throw new Error("Chat activity could not load from Firebase. Refresh the page and try again.");
+        throw new Error("Local chat activity could not load. Refresh the page and try again.");
       }
       await activity.deleteChatActivity(chatId);
+      await deleteStoredChat(chatId);
 
       chatSessions = chatSessions.filter((session) => session.id !== chatId);
       if (activeChatId === chatId) {
@@ -1191,12 +1190,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const saved = await quizModule.saveAndSyncQuiz(quiz);
         thinkingMessage.remove();
         const quizMessage = addMessage("Here's your Smart Quiz: **" + saved.quiz.title + "**", "assistant", "", true);
-        quizModule.renderQuizWidget(quizMessage.lastElementChild, saved.quiz, (score) => (
-          quizModule.recordQuizCompletion(saved.quiz, score)
+        quizModule.renderQuizWidget(quizMessage.lastElementChild, saved.quiz, (score, answers) => (
+        quizModule.recordQuizCompletion(saved.quiz, score, answers)
         ));
-        if (saved.syncError) {
-          topicTrackingStatus.textContent = "Quiz saved on this device. Firebase sync failed: " + saved.syncError.message;
-        }
         conversation.push(
           { role: "user", content: messageText },
           { role: "assistant", content: "Smart Quiz created: " + saved.quiz.title }
@@ -1418,7 +1414,7 @@ document.addEventListener("DOMContentLoaded", () => {
     form.requestSubmit();
   });
 
-  chatSessions = loadChatSessions();
+  chatSessions = await loadChatSessions();
   chatSessions.sort((first, second) => second.updatedAt - first.updatedAt);
   if (chatSessions.length && (!hasSavedActiveChatId || savedActiveChatId !== null)) {
     activeChatId = chatSessions.some((chat) => chat.id === savedActiveChatId)

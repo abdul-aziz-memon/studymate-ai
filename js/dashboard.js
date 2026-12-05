@@ -1,5 +1,3 @@
-import { onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { auth } from "./firebase.js";
 import {
   loadActivityRecords,
   loadCoveredTopics,
@@ -13,6 +11,7 @@ import {
 } from "./activity.js";
 import { getUserProfile, isCompleteUserProfile } from "./user-profile.js";
 import { getRankFromXP } from "./rank-system.mjs";
+import { exportAllDataJSON, importAllDataJSON, initLocalDB } from "./local-db.js";
 
 const accountName = document.getElementById("account-name");
 const accountEmail = document.getElementById("account-email");
@@ -397,18 +396,12 @@ Object.values(leaderboardPanels).forEach((panel) => {
   panel.querySelector(".leaderboard-list").addEventListener("scroll", updateLeaderboardJumpButton, { passive: true });
 });
 
-if (!auth) {
-  window.location.replace("login.html");
-} else {
-  onAuthStateChanged(auth, async (user) => {
-    if (!user) {
-      window.location.replace("login.html");
-      return;
-    }
-
+async function initializeDashboard() {
+    const user = { uid: "current_user", email: "" };
+    const storage = await initLocalDB();
     let profile;
     try {
-      profile = await getUserProfile(user);
+      profile = await getUserProfile();
     } catch (error) {
       console.error("Could not load the current user's study profile.", error);
       message.textContent = `Could not load your profile: ${error.message}`;
@@ -416,11 +409,11 @@ if (!auth) {
       return;
     }
     if (!isCompleteUserProfile(profile)) {
-      window.location.replace("/account");
+      window.location.replace("login.html");
       return;
     }
 
-    const name = profile.displayName;
+    const name = profile.displayName || profile.name;
     const initial = name.charAt(0).toUpperCase() || "S";
     accountName.textContent = name;
     accountEmail.textContent = user.email || "";
@@ -499,22 +492,48 @@ if (!auth) {
       renderLeaderboards([], currentUserEntry);
       leaderboardMessage.textContent = `Could not load leaderboards: ${error.message}`;
     }
-  }, (error) => {
-    console.error("Could not check the current authentication state.", error);
-    message.textContent = "Could not check your account. Please refresh the page.";
-    finishStatsLoading();
-  });
-
-  logoutButton.addEventListener("click", async () => {
-    logoutButton.disabled = true;
-    message.textContent = "";
-
-    try {
-      await signOut(auth);
-      window.location.replace("login.html");
-    } catch {
-      message.textContent = "Could not log out. Please try again.";
-      logoutButton.disabled = false;
+    if (!storage.persistent && !message.textContent) {
+      message.textContent = "IndexedDB is unavailable; your data is using temporary session storage.";
     }
-  });
 }
+
+void initializeDashboard();
+
+logoutButton.addEventListener("click", () => window.location.replace("login.html"));
+
+const exportButton = document.getElementById("export-backup");
+const importInput = document.getElementById("import-backup-file");
+const backupStatus = document.getElementById("backup-status");
+
+exportButton?.addEventListener("click", async () => {
+  exportButton.disabled = true;
+  backupStatus.textContent = "";
+  try {
+    const backup = await exportAllDataJSON();
+    const url = URL.createObjectURL(new Blob([backup], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `studymate-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    link.click();
+    URL.revokeObjectURL(url);
+    backupStatus.textContent = "Backup downloaded.";
+  } catch (error) {
+    backupStatus.textContent = `Could not export backup: ${error.message}`;
+  } finally {
+    exportButton.disabled = false;
+  }
+});
+
+importInput?.addEventListener("change", async () => {
+  const file = importInput.files?.[0];
+  if (!file) return;
+  backupStatus.textContent = "";
+  try {
+    const result = await importAllDataJSON(await file.text());
+    backupStatus.textContent = `Restored ${result.imported} records. Reloading your dashboard...`;
+    window.setTimeout(() => window.location.reload(), 500);
+  } catch (error) {
+    backupStatus.textContent = `Could not import backup: ${error.message}`;
+    importInput.value = "";
+  }
+});

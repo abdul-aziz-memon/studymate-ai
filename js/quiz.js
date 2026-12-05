@@ -1,7 +1,5 @@
-import { collection, doc, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { auth, db } from "./firebase.js";
-import { awardQuizXp, getCurrentUser } from "./activity.js";
-import { SMART_QUIZ_STORAGE_KEY } from "./chat-storage.js";
+import { getUserProfile, saveMCQAttempt, saveUserProfile } from "./local-db.js";
+import { awardQuizXp } from "./activity.js";
 
 const quizEndpoint = "/api/quiz";
 const quizIconMarkup = {
@@ -46,12 +44,9 @@ function validQuiz(quiz) {
   );
 }
 
-function readLocalQuizzes() {
-  const saved = localStorage.getItem(SMART_QUIZ_STORAGE_KEY);
-  if (!saved) return [];
-  const parsed = JSON.parse(saved);
-  if (!Array.isArray(parsed)) throw new Error("Your saved quizzes have an invalid format.");
-  return parsed.filter((quiz) => (
+function normalizeQuizzes(quizzes) {
+  if (!Array.isArray(quizzes)) throw new Error("Your saved quizzes have an invalid format.");
+  return quizzes.filter((quiz) => (
     quiz && typeof quiz.id === "string" && validQuiz(quiz) &&
     Number.isFinite(quiz.createdAtMs) && Number.isInteger(quiz.bestScore) && quiz.bestScore >= 0 && quiz.bestScore <= quiz.questions.length
   )).map((quiz) => {
@@ -63,13 +58,14 @@ function readLocalQuizzes() {
   });
 }
 
-function writeLocalQuizzes(quizzes) {
-  localStorage.setItem(SMART_QUIZ_STORAGE_KEY, JSON.stringify(quizzes));
+async function readLocalQuizzes() {
+  const profile = await getUserProfile();
+  return normalizeQuizzes(profile.savedQuizzes || []);
 }
 
-async function getSignedInUser() {
-  if (!auth || !db) return null;
-  return getCurrentUser();
+async function writeLocalQuizzes(quizzes) {
+  const profile = await getUserProfile();
+  await saveUserProfile({ ...profile, savedQuizzes: quizzes });
 }
 
 function dispatchVaultUpdated() {
@@ -87,55 +83,38 @@ export async function saveAndSyncQuiz(quizObj) {
     attempts: 0,
     totalScore: 0
   };
-  const localQuizzes = [record, ...readLocalQuizzes()];
-  writeLocalQuizzes(localQuizzes);
-
-  let syncError = null;
-  try {
-    const user = await getSignedInUser();
-    if (user) {
-      await setDoc(doc(collection(db, "users", user.uid, "quizzes"), record.id), {
-        title: record.title,
-        questions: record.questions,
-        createdAtMs: record.createdAtMs,
-        bestScore: record.bestScore,
-        attempts: record.attempts,
-        totalScore: record.totalScore
-      });
-    }
-  } catch (error) {
-    syncError = error;
-  }
+  const localQuizzes = [record, ...(await readLocalQuizzes())];
+  await writeLocalQuizzes(localQuizzes);
   dispatchVaultUpdated();
-  return { quiz: record, syncError };
+  return { quiz: record, syncError: null };
 }
 
-export async function recordQuizCompletion(quiz, score) {
+export async function recordQuizCompletion(quiz, score, answers = []) {
   if (!validQuiz(quiz)) throw new Error("This quiz is invalid and cannot be scored.");
   if (!Number.isInteger(score) || score < 0 || score > quiz.questions.length) {
     throw new Error("This quiz score is invalid and cannot be saved.");
   }
-  const quizzes = readLocalQuizzes();
+  const quizzes = await readLocalQuizzes();
   const saved = quizzes.find((item) => item.id === quiz.id);
   if (!saved) throw new Error("This quiz is no longer in your saved quiz vault.");
 
   saved.bestScore = Math.max(saved.bestScore, score);
   saved.attempts += 1;
   saved.totalScore += score;
-  writeLocalQuizzes(quizzes);
-  dispatchVaultUpdated();
-  const user = await getSignedInUser();
-  if (user) {
-    await setDoc(doc(collection(db, "users", user.uid, "quizzes"), saved.id), {
-      title: saved.title,
-      questions: saved.questions,
-      createdAtMs: saved.createdAtMs,
-      bestScore: saved.bestScore,
-      attempts: saved.attempts,
-      totalScore: saved.totalScore
+  await writeLocalQuizzes(quizzes);
+  for (const [index, question] of quiz.questions.entries()) {
+    const answer = answers[index] || {};
+    await saveMCQAttempt({
+      topic: quiz.title,
+      question: question.q,
+      options: question.options,
+      selectedIndex: Number.isInteger(answer.selectedIndex) ? answer.selectedIndex : -1,
+      correctIndex: question.answerIndex,
+      isCorrect: answer.selectedIndex === question.answerIndex
     });
-    await awardQuizXp(score);
   }
+  dispatchVaultUpdated();
+  await awardQuizXp(score);
   return saved;
 }
 
@@ -171,6 +150,7 @@ export function renderQuizWidget(container, quizData, onComplete = null, onFinis
   let answered = false;
   let selectedIndex = -1;
   let completionSaved = false;
+  const answers = Array(quizData.questions.length).fill(null);
 
   function render() {
     container.replaceChildren();
@@ -220,6 +200,7 @@ export function renderQuizWidget(container, quizData, onComplete = null, onFinis
         if (answered) return;
         answered = true;
         selectedIndex = index;
+        answers[questionIndex] = { selectedIndex: index };
         if (index === question.answerIndex) score += 1;
         render();
       });
@@ -246,7 +227,7 @@ export function renderQuizWidget(container, quizData, onComplete = null, onFinis
         renderFinalScore();
         if (!completionSaved && onComplete) {
           completionSaved = true;
-          Promise.resolve(onComplete(score)).catch((error) => {
+          Promise.resolve(onComplete(score, answers)).catch((error) => {
             const status = container.querySelector(".smart-quiz-save-error");
             if (status) status.textContent = `Score could not be synced: ${error.message}`;
           }).finally(() => {
@@ -279,6 +260,7 @@ export function renderQuizWidget(container, quizData, onComplete = null, onFinis
       answered = false;
       selectedIndex = -1;
       completionSaved = false;
+      answers.fill(null);
       render();
     });
     const error = document.createElement("p");
@@ -291,37 +273,7 @@ export function renderQuizWidget(container, quizData, onComplete = null, onFinis
 }
 
 async function loadVault() {
-  const local = readLocalQuizzes();
-  try {
-    const user = await getSignedInUser();
-    if (!user) return local;
-    const snapshot = await getDocs(collection(db, "users", user.uid, "quizzes"));
-    const merged = new Map(local.map((quiz) => [quiz.id, quiz]));
-    snapshot.docs.forEach((document) => {
-      const data = document.data();
-      const attempts = Number.isSafeInteger(data.attempts) && data.attempts >= 0 ? data.attempts : 0;
-      const totalScore = Number.isSafeInteger(data.totalScore) && data.totalScore >= 0 && data.totalScore <= attempts * 5
-        ? data.totalScore
-        : 0;
-      const record = { id: document.id, ...data, attempts, totalScore };
-      if (validQuiz(record) && Number.isFinite(record.createdAtMs) && Number.isInteger(record.bestScore) && record.bestScore >= 0 && record.bestScore <= record.questions.length) {
-        const cached = merged.get(record.id);
-        merged.set(record.id, cached ? {
-          ...record,
-          bestScore: Math.max(cached.bestScore, record.bestScore),
-          attempts: Math.max(cached.attempts, record.attempts),
-          totalScore: Math.max(cached.totalScore, record.totalScore)
-        } : record);
-      }
-    });
-    const quizzes = [...merged.values()].sort((first, second) => second.createdAtMs - first.createdAtMs);
-    writeLocalQuizzes(quizzes);
-    return quizzes;
-  } catch (error) {
-    const status = document.getElementById("smart-quiz-status");
-    if (status) status.textContent = `Firebase sync unavailable; showing device-saved quizzes. ${error.message}`;
-    return local;
-  }
+  return (await readLocalQuizzes()).sort((first, second) => second.createdAtMs - first.createdAtMs);
 }
 
 export async function loadSavedQuizById(quizId) {
@@ -385,11 +337,9 @@ export function initializeQuizTab(studentProfile = null) {
     status.textContent = "Creating your quiz...";
     try {
       const quiz = await generateQuiz(topic, "", studentProfile);
-      const result = await saveAndSyncQuiz(quiz);
+      await saveAndSyncQuiz(quiz);
       topicInput.value = "";
-      status.textContent = result.syncError
-        ? `Quiz saved on this device. Firebase sync failed: ${result.syncError.message}`
-        : "Quiz saved to your Smart Quiz vault.";
+      status.textContent = "Quiz saved to your Smart Quiz vault on this device.";
     } catch (error) {
       status.textContent = error.message || "Could not create or save your quiz.";
     } finally {

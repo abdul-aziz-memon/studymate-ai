@@ -13,10 +13,11 @@ StudyMate AI helps students explore tricky topics with clear, encouraging explan
 - Format responses with Markdown, code blocks, tables, and mathematical notation.
 - Keep conversation history in this browser, preserving complete user/assistant pairs and up to 38 messages per chat.
 - Write multi-line questions, cancel an in-flight chat response, and retry failed replies.
-- Track newly covered study topics on signed-in users' dashboards.
+- Track newly covered study topics on the local dashboard.
 - Provide sample questions to help start a study session.
 - Generate interactive Smart Quizzes in chat or the Quiz tab, with saved progress for revision.
-- Earn XP for first-time topic completions, meaningful chat messages, active study time, and correct quiz answers; see your Rookie-to-Legendary rank and leaderboard position.
+- Keep profile, chats, topics, quizzes, MCQ attempts, activity, and XP in browser IndexedDB, with JSON backup and restore.
+- Earn XP for first-time topic completions, meaningful chat messages, active study time, and correct quiz answers; see your Rookie-to-Legendary rank and local leaderboard position.
 
 AI can make mistakes, even when it sounds confident. Check important facts, calculations, and citations against your course materials.
 
@@ -26,8 +27,10 @@ AI can make mistakes, even when it sounds confident. Check important facts, calc
 | --- | --- |
 | [`index.html`](index.html) | Project introduction and links to the app. |
 | [`chat.html`](chat.html) | Study chat, image attachment, formatted answers, and the Smart Quiz tab. |
-| [`account.html`](account.html) | Required display-name and grade setup for signed-in users. |
-| [`dashboard.html`](dashboard.html) | Personal activity, quiz totals, topics, and all-time leaderboards. |
+| [`login.html`](login.html) / [`signup.html`](signup.html) | Select or create a local profile name; no Firebase account is required. |
+| [`account.html`](account.html) | Optional local display-name and grade setup. |
+| [`dashboard.html`](dashboard.html) | Local activity, quiz totals, topics, rank, XP, and leaderboards. |
+| [`quiz.html`](quiz.html) | Open and complete a locally saved Smart Quiz. |
 | [`creators.html`](creators.html) | Information about the creator. |
 
 ## Deploy on Vercel
@@ -52,9 +55,11 @@ Select every environment you use, such as **Production**, **Preview**, and **Dev
 
 The function reads `process.env.GROQ_API_KEY` directly. It does not read `.env` files. This value must remain a server-side Vercel environment variable; never add it to HTML or browser JavaScript.
 
-### Enable Firestore activity tracking
+### Offline data storage
 
-Create a Cloud Firestore database in the Firebase console and publish the rules in [`firestore.rules`](firestore.rules). The rules let signed-in users access only their own profile at `users/{userId}`, activity records under `users/{userId}/activity`, topic labels under `users/{userId}/topics`, and saved quizzes under `users/{userId}/quizzes`. Signed-in users can read the summary documents in `leaderboard` to see all-time rankings; each user can write only their own summary, which is refreshed when they open the dashboard. Activity records store game results and timing, plus chat message counts and timing; chat text and attached images are not included. Topic labels and quiz attempts with cumulative correct-answer scores are saved for signed-in users and shown on their dashboard. When an existing account first opens the dashboard, StudyMate backfills XP once from saved topics, quiz scores, and capped daily chat activity. XP is stored on the signed-in user's profile and included in the leaderboard summary. A newly covered topic awards 35 XP once, a meaningful chat message awards 2 XP with a 60-second cooldown and 20-XP daily cap, focused chat engagement awards 2 XP per active minute (60-minute daily cap), and a correct quiz answer awards 10 XP (250-XP daily cap). Ranks have five divisions per tier, progress from Rookie through Grandmaster, and reach Legendary at 3,000 XP. These client-calculated scores are not tamper-proof. Guest chats are not tracked.
+StudyMate creates the `StudyMateOfflineDB` IndexedDB database in the browser. Profile and progress, chat history, covered topics, and individual MCQ attempts stay on that device; Firebase Auth and Firestore are not used. If browser storage is unavailable or blocked, the app falls back to in-memory storage for the current page session. Use **Settings → Study data backup** to export or import a JSON backup. A new browser or device starts with a separate local profile unless you restore a backup there.
+
+A newly covered topic awards 35 XP once, a meaningful chat message awards 2 XP with a 60-second cooldown and 20-XP daily cap, focused chat engagement awards 2 XP per active minute (60-minute daily cap), and a correct quiz answer awards 10 XP (250-XP daily cap). Ranks have five divisions per tier, progress from Rookie through Grandmaster, and reach Legendary at 3,000 XP. These client-calculated scores are not tamper-proof. Leaderboards are local to the current browser and are not shared across devices.
 
 ### 3. Deploy the current commit
 
@@ -72,23 +77,23 @@ If you still see a message saying requests are only accepted from this computer,
 
 ## How chat works
 
-1. `js/user-profile.js` loads the signed-in user's private display name and grade from Firestore; incomplete profiles are sent to `/account`.
+1. `js/user-profile.js` loads the selected local display name and optional grade from IndexedDB.
 2. `js/chat.js` sends the current conversation, optional study image, and profile context to `POST /api/chat`.
 3. Vercel routes that request to `api/chat.js`.
 4. `api/chat.js` checks the HTTP method and JSON body, then sends the chat request to `lib/chat-api.js`.
 5. `lib/chat-api.js` validates messages and profile data, then sends the request to Groq with instructions to tailor explanations to the student's grade.
-6. After a successful reply, `js/chat.js` starts a background topic check through `POST /api/topics` for signed-in users.
+6. After a successful reply, `js/chat.js` starts a background topic check through `POST /api/topics`.
 7. `api/topics.js` validates the request, and `lib/topic-api.js` asks Groq to match the conversation to an existing topic or return a new concise label.
-8. `js/activity.js` saves only new topic labels and signed-in users' game/chat activity to their private Firestore records.
-9. `js/activity.js` awards first-time topic XP transactionally and applies daily XP caps to chat, active study time, and correct quiz answers.
+8. `js/local-db.js` saves topic labels, chats, activity, MCQ attempts, and profile progress in IndexedDB (or the in-memory fallback).
+9. `js/activity.js` awards first-time topic XP and applies daily XP caps to chat, active study time, and correct quiz answers.
 10. `js/quiz.js` loads on demand for the chat Quick Quiz action or Smart Quiz tab; both use `POST /api/quiz` and the same interactive quiz widget.
-11. `lib/quiz-api.js` asks Groq for exactly five JSON questions and validates the response. Quizzes are saved in browser storage and, when signed in, `users/{userId}/quizzes` in Firestore.
+11. `lib/quiz-api.js` asks Groq for exactly five JSON questions and validates the response. Quizzes and individual answer attempts are saved locally in IndexedDB.
 
 The function accepts up to 40 messages, limits user messages to 4,000 characters and assistant history messages to 16,000 characters, and validates image uploads. Images are limited to 4 MB and supported formats are PNG, JPEG, and WebP. The function is configured for a maximum duration of 60 seconds, subject to the project’s Vercel plan limits.
 
 ### Privacy and usage
 
-The deployed chat and topic-check endpoints are public. For signed-in users, chat requests include their display name and grade so Groq can personalize explanations; the grade is stored in the user's private Firestore profile and is not shown on leaderboards. Chat transcripts are saved in the current browser's local storage; they are not saved to Firestore. Each successful answer also triggers an additional Groq request in the background using up to six recent text messages and existing topic labels; image attachments are not included in this topic-check request. Only newly identified topic labels are saved to Firestore. Messages and attached images are sent to Groq to generate answers. Quiz topics, recent chat context for chat-generated quizzes, and grade context may also be sent to Groq. Generated questions, best scores, completed attempts, and cumulative correct-answer scores stay in browser storage and, for signed-in users, Firestore. Leaderboards show account display names and scores to signed-in users; scores are summaries computed in the browser from the user's activity records and are not tamper-proof. The **Delete account** option in chat settings removes the signed-in Firebase account and its Firestore profile, activity, topics, quizzes, and leaderboard entry, and clears chat transcripts and the local quiz vault from the current browser. It does not clear local chat history stored in other browsers or devices. Do not send passwords, sensitive personal information, or other private material. Check your Groq account’s usage limits and Vercel traffic controls to help prevent unexpected usage.
+The deployed chat, topic-check, and quiz-generation endpoints require an internet connection and send prompts to Groq; IndexedDB-backed study data remains local to the browser. Chat requests may include the local profile's display name and grade for personalization. Chat transcripts, generated quizzes, MCQ attempts, activity, and progress are not uploaded to a database. Topic checking uses up to six recent text messages and existing topic labels; image attachments are not included in this background topic-check request. Messages and attached images are sent to Groq to generate answers. Quiz topics, recent chat context for chat-generated quizzes, and grade context may also be sent to Groq. JSON backups contain the local study data, so keep exported files private. Do not send passwords, sensitive personal information, or other private material. Check your Groq account’s usage limits and Vercel traffic controls to help prevent unexpected usage.
 
 ## Project structure
 
@@ -96,16 +101,17 @@ The deployed chat and topic-check endpoints are public. For signed-in users, cha
 studymate-ai/
 ├── index.html           # Landing page
 ├── chat.html            # Chat interface
-├── account.html         # Required student profile setup
+├── account.html         # Optional local profile setup
 ├── creators.html        # Creator information
 ├── api/
 │   ├── chat.js          # Vercel serverless endpoint: POST /api/chat
 │   ├── topics.js        # Background topic classification endpoint
 │   └── quiz.js          # Smart Quiz generation endpoint
-├── firestore.rules      # Firestore rules for private user activity
+├── firestore.rules      # Legacy Firebase rules (not used by the offline app)
 ├── tests/
 │   ├── topic-api.test.js      # Topic API validation and response tests
 │   ├── quiz-api.test.js       # Quiz API validation and response tests
+│   ├── local-db.test.mjs     # IndexedDB/fallback, backup, and XP persistence tests
 │   └── rank-system.test.mjs   # XP rank boundary and progression tests
 ├── lib/
 │   ├── chat-api.js      # Chat validation and Groq request handling
@@ -123,15 +129,16 @@ studymate-ai/
 │   ├── creators.css     # Creators page styles
 │   └── themes.css       # Shared theme styles and controls
 └── js/
-    ├── activity.js      # Firebase activity records and transactional XP awards
+    ├── activity.js      # Local activity records and XP awards
+    ├── local-db.js      # IndexedDB persistence, fallback, migration, and backups
     ├── rank-system.mjs  # Shared XP thresholds and rank calculation
-    ├── user-profile.js  # Private display-name and grade profile
-    ├── account.js       # Required profile setup flow
+    ├── user-profile.js  # Local display-name and optional grade profile
+    ├── account.js       # Optional profile setup flow
     ├── chat.js          # Chat UI, image preparation, and background topic checks
-    ├── quiz.js          # Shared lazy-loaded quiz widget and Firestore vault
-    ├── chat-storage.js  # Shared browser chat-history storage key
-    ├── dashboard.js     # Firebase-backed activity and leaderboard dashboard
-    ├── firebase.js      # Shared Firebase Auth and Firestore setup
+    ├── quiz.js          # Shared lazy-loaded quiz widget and local quiz vault
+    ├── chat-storage.js  # Legacy localStorage migration keys
+    ├── dashboard.js     # Local activity and leaderboard dashboard
+    ├── firebase.js      # Disabled compatibility exports
     ├── games.js         # Games and game activity tracking
     └── themes.js        # Shared page-control behavior
 ```
@@ -144,13 +151,14 @@ studymate-ai/
 - **`lib/chat-api.js`** holds the chat validation, Groq API request, and upstream error handling shared by the function.
 - **`lib/topic-api.js`** validates topic-check requests and asks Groq to identify or match a study topic.
 - **`lib/quiz-api.js`** validates strict five-question JSON responses from Groq.
-- **`js/activity.js`** stores signed-in users' topic labels, game results, and chat counts/timing in Firestore.
+- **`js/local-db.js`** stores profile, chat, topic, and MCQ data in IndexedDB, migrates existing browser data, and validates JSON backups.
+- **`js/activity.js`** stores local topic labels, game results, chat counts/timing, and XP progress.
 - **`js/rank-system.mjs`** calculates the tier, division, and progress from total XP; its unit tests run with `npm run test:rank`.
 - **`tests/rank-system.test.mjs`** verifies rank boundaries, division progress, invalid XP handling, and Legendary progression.
-- **`js/user-profile.js`** stores and validates each user's private display name and Grade 1–12 profile.
-- **`account.html`** and **`js/account.js`** provide required profile setup for new accounts and existing accounts missing profile data.
-- **`js/dashboard.js`** refreshes each signed-in user's all-time leaderboard summary and renders the games and topics rankings.
-- **`js/quiz.js`** provides the shared interactive quiz UI and syncs the saved quiz vault to the signed-in user's Firestore collection.
+- **`js/user-profile.js`** stores and validates the local display name and optional grade profile.
+- **`login.html`**, **`signup.html`**, and **`js/auth.js`** select or create the local profile without waiting on Firebase Auth.
+- **`js/dashboard.js`** renders local activity, rank, XP, and leaderboard summaries and provides backup controls.
+- **`js/quiz.js`** provides the shared interactive quiz UI and stores the quiz vault and answer attempts locally.
 - **`firestore.rules`** restricts activity, topic, and quiz access to each record's owning Firebase user.
 - **`tests/topic-api.test.js`** covers topic request validation and model-response parsing; run it with `npm run test:topics`.
 - **`tests/quiz-api.test.js`** covers quiz request validation and model-response parsing; run it with `npm run test:quiz`.

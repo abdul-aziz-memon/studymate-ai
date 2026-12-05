@@ -284,7 +284,7 @@
               <label for="settings-display-name">Display name (shown on leaderboards)</label>
               <input id="settings-display-name" name="displayName" type="text" autocomplete="name" minlength="2" maxlength="80" required>
               <label for="settings-grade">Grade (private)</label>
-              <select id="settings-grade" name="grade" required>
+              <select id="settings-grade" name="grade">
                 <option value="">Choose your grade</option>
                 <option value="Grade 1">Grade 1</option>
                 <option value="Grade 2">Grade 2</option>
@@ -303,6 +303,17 @@
               <p id="profile-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
               <button class="settings-primary-button" type="submit">Save profile</button>
             </form>
+
+            <section class="settings-form" aria-labelledby="backup-title">
+              <h2 id="backup-title">Study data backup</h2>
+              <p class="settings-note">Export or restore your chats, topics, quizzes, MCQ attempts, and progress as a JSON file.</p>
+              <div class="settings-fields">
+                <button id="export-backup" class="settings-primary-button" type="button">Export backup (.json)</button>
+                <label for="import-backup-file">Import backup (.json)</label>
+                <input id="import-backup-file" type="file" accept="application/json,.json">
+                <p id="backup-status" class="settings-feedback" role="status" aria-live="polite"></p>
+              </div>
+            </section>
 
             <section id="password-settings" class="settings-form">
               <h2>Password</h2>
@@ -323,7 +334,7 @@
             <p id="logout-feedback" class="settings-feedback" role="status" aria-live="polite"></p>
           </section>
           <div id="settings-signed-out" class="settings-signed-out" hidden>
-            <p>Sign in to manage your account settings.</p>
+            <p>Choose a local profile name to manage your study settings.</p>
             <a href="login.html">Go to sign in</a>
           </div>
         </div>

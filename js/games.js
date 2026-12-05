@@ -10,7 +10,7 @@ function createActivityId() {
 async function saveActivityRecord(activityId, record) {
   const { activity, error } = await activityApiPromise;
   if (error) {
-    throw new Error("Activity tracking could not load from Firebase. Refresh the page to try again.");
+    throw new Error("Local activity tracking could not load. Refresh the page to try again.");
   }
   return activity.saveActivityRecord(activityId, record);
 }

@@ -8,7 +8,8 @@
     "test:rank": "node --test tests/rank-system.test.mjs",
     "test:topics": "node --test tests/topic-api.test.js",
     "test:chat": "node --test tests/chat-api.test.js",
-    "test:quiz": "node --test tests/quiz-api.test.js"
+    "test:quiz": "node --test tests/quiz-api.test.js",
+    "test:storage": "node --test tests/local-db.test.mjs tests/rank-system.test.mjs"
   },
   "devDependencies": {
     "tailwindcss": "^3.4.17"

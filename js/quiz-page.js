@@ -30,7 +30,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     renderQuizWidget(
       active,
       quiz,
-      (score) => recordQuizCompletion(quiz, score),
+      (score, answers) => recordQuizCompletion(quiz, score, answers),
       () => {
         finishLink.hidden = false;
       }

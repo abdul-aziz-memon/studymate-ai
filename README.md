@@ -16,6 +16,7 @@ StudyMate AI helps students explore tricky topics with clear, encouraging explan
 - Track newly covered study topics on signed-in users' dashboards.
 - Provide sample questions to help start a study session.
 - Generate interactive Smart Quizzes in chat or the Quiz tab, with saved progress for revision.
+- Earn XP for first-time topic completions, meaningful chat messages, active study time, and correct quiz answers; see your Rookie-to-Legendary rank and leaderboard position.
 
 AI can make mistakes, even when it sounds confident. Check important facts, calculations, and citations against your course materials.
 
@@ -53,7 +54,7 @@ The function reads `process.env.GROQ_API_KEY` directly. It does not read `.env` 
 
 ### Enable Firestore activity tracking
 
-Create a Cloud Firestore database in the Firebase console and publish the rules in [`firestore.rules`](firestore.rules). The rules let signed-in users access only their own profile at `users/{userId}`, activity records under `users/{userId}/activity`, topic labels under `users/{userId}/topics`, and saved quizzes under `users/{userId}/quizzes`. Signed-in users can read the summary documents in `leaderboard` to see all-time rankings; each user can write only their own summary, which is refreshed when they open the dashboard. Activity records store game results and timing, plus chat message counts and timing; chat text and attached images are not included. Topic labels and quiz attempts with cumulative correct-answer scores are saved for signed-in users and shown on their dashboard. The leaderboard includes the cumulative Smart Quiz score. Guest chats are not tracked.
+Create a Cloud Firestore database in the Firebase console and publish the rules in [`firestore.rules`](firestore.rules). The rules let signed-in users access only their own profile at `users/{userId}`, activity records under `users/{userId}/activity`, topic labels under `users/{userId}/topics`, and saved quizzes under `users/{userId}/quizzes`. Signed-in users can read the summary documents in `leaderboard` to see all-time rankings; each user can write only their own summary, which is refreshed when they open the dashboard. Activity records store game results and timing, plus chat message counts and timing; chat text and attached images are not included. Topic labels and quiz attempts with cumulative correct-answer scores are saved for signed-in users and shown on their dashboard. XP is stored on the signed-in user's profile and included in the leaderboard summary. A newly covered topic awards 35 XP once, a meaningful chat message awards 2 XP with a 60-second cooldown and 20-XP daily cap, focused chat engagement awards 2 XP per active minute (60-minute daily cap), and a correct quiz answer awards 10 XP (250-XP daily cap). Ranks have five divisions per tier, progress from Rookie through Grandmaster, and reach Legendary at 3,000 XP. These client-calculated scores are not tamper-proof. Guest chats are not tracked.
 
 ### 3. Deploy the current commit
 
@@ -79,8 +80,9 @@ If you still see a message saying requests are only accepted from this computer,
 6. After a successful reply, `js/chat.js` starts a background topic check through `POST /api/topics` for signed-in users.
 7. `api/topics.js` validates the request, and `lib/topic-api.js` asks Groq to match the conversation to an existing topic or return a new concise label.
 8. `js/activity.js` saves only new topic labels and signed-in users' game/chat activity to their private Firestore records.
-9. `js/quiz.js` loads on demand for the chat Quick Quiz action or Smart Quiz tab; both use `POST /api/quiz` and the same interactive quiz widget.
-10. `lib/quiz-api.js` asks Groq for exactly five JSON questions and validates the response. Quizzes are saved in browser storage and, when signed in, `users/{userId}/quizzes` in Firestore.
+9. `js/activity.js` awards first-time topic XP transactionally and applies daily XP caps to chat, active study time, and correct quiz answers.
+10. `js/quiz.js` loads on demand for the chat Quick Quiz action or Smart Quiz tab; both use `POST /api/quiz` and the same interactive quiz widget.
+11. `lib/quiz-api.js` asks Groq for exactly five JSON questions and validates the response. Quizzes are saved in browser storage and, when signed in, `users/{userId}/quizzes` in Firestore.
 
 The function accepts up to 40 messages, limits user messages to 4,000 characters and assistant history messages to 16,000 characters, and validates image uploads. Images are limited to 4 MB and supported formats are PNG, JPEG, and WebP. The function is configured for a maximum duration of 60 seconds, subject to the project’s Vercel plan limits.
 
@@ -102,8 +104,9 @@ studymate-ai/
 │   └── quiz.js          # Smart Quiz generation endpoint
 ├── firestore.rules      # Firestore rules for private user activity
 ├── tests/
-│   ├── topic-api.test.js # Topic API validation and response tests
-│   └── quiz-api.test.js  # Quiz API validation and response tests
+│   ├── topic-api.test.js      # Topic API validation and response tests
+│   ├── quiz-api.test.js       # Quiz API validation and response tests
+│   └── rank-system.test.mjs   # XP rank boundary and progression tests
 ├── lib/
 │   ├── chat-api.js      # Chat validation and Groq request handling
 │   ├── topic-api.js     # Topic validation and classification
@@ -120,7 +123,8 @@ studymate-ai/
 │   ├── creators.css     # Creators page styles
 │   └── themes.css       # Shared theme styles and controls
 └── js/
-    ├── activity.js      # Firebase topic, game, and chat activity records
+    ├── activity.js      # Firebase activity records and transactional XP awards
+    ├── rank-system.mjs  # Shared XP thresholds and rank calculation
     ├── user-profile.js  # Private display-name and grade profile
     ├── account.js       # Required profile setup flow
     ├── chat.js          # Chat UI, image preparation, and background topic checks
@@ -141,6 +145,8 @@ studymate-ai/
 - **`lib/topic-api.js`** validates topic-check requests and asks Groq to identify or match a study topic.
 - **`lib/quiz-api.js`** validates strict five-question JSON responses from Groq.
 - **`js/activity.js`** stores signed-in users' topic labels, game results, and chat counts/timing in Firestore.
+- **`js/rank-system.mjs`** calculates the tier, division, and progress from total XP; its unit tests run with `npm run test:rank`.
+- **`tests/rank-system.test.mjs`** verifies rank boundaries, division progress, invalid XP handling, and Legendary progression.
 - **`js/user-profile.js`** stores and validates each user's private display name and Grade 1–12 profile.
 - **`account.html`** and **`js/account.js`** provide required profile setup for new accounts and existing accounts missing profile data.
 - **`js/dashboard.js`** refreshes each signed-in user's all-time leaderboard summary and renders the games and topics rankings.

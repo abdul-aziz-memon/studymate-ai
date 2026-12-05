@@ -1466,3 +1466,86 @@ button {
     transform: translateX(80%);
   }
 }
+
+.rank-progress-card {
+  margin: 0 0 24px;
+  border: 1px solid color-mix(in srgb, var(--theme-primary) 20%, white);
+  border-radius: 18px;
+  background: linear-gradient(120deg, white, color-mix(in srgb, white 82%, var(--theme-soft)));
+  padding: 20px 24px;
+  box-shadow: 0 10px 24px rgb(15 23 42 / 5%);
+}
+
+.rank-progress-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rank-progress-heading .dashboard-eyebrow {
+  margin: 0 0 5px;
+}
+
+.rank-progress-heading h2 {
+  margin: 0;
+  color: var(--rank-color, var(--theme-dark));
+  font-size: 21px;
+  font-weight: 800;
+}
+
+.rank-xp-total {
+  color: var(--theme-dark);
+  font-size: 16px;
+  white-space: nowrap;
+}
+
+.rank-progress-track {
+  height: 9px;
+  overflow: hidden;
+  margin-top: 16px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-primary) 12%, white);
+}
+
+.rank-progress-track span {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--theme-gradient);
+  transition: width 250ms ease;
+}
+
+.rank-progress-copy {
+  margin: 8px 0 0;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.leaderboard-identity {
+  flex-wrap: wrap;
+}
+
+.leaderboard-tier-badge {
+  flex: 0 0 auto;
+  border: 1px solid color-mix(in srgb, var(--rank-color) 25%, white);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--rank-color) 8%, white);
+  padding: 4px 7px;
+  color: var(--rank-color);
+  font-size: 9px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .rank-progress-card {
+    padding: 17px;
+  }
+
+  .leaderboard-tier-badge {
+    padding: 3px 5px;
+    font-size: 8px;
+  }
+}

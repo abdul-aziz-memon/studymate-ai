@@ -1755,3 +1755,28 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+.xp-award-toast {
+  position: fixed;
+  z-index: 20;
+  right: 20px;
+  bottom: 20px;
+  max-width: min(360px, calc(100vw - 32px));
+  border: 1px solid rgb(99 102 241 / 28%);
+  border-radius: 14px;
+  background: #fff;
+  padding: 12px 16px;
+  color: #3730a3;
+  font-size: 13px;
+  font-weight: 750;
+  box-shadow: 0 12px 34px rgb(15 23 42 / 16%);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(8px);
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.xp-award-toast.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}

@@ -89,6 +89,26 @@
           </div>
           <p class="dashboard-message" id="dashboard-message" role="status" aria-live="polite"></p>
 
+          <section class="rank-progress-card" aria-label="Rank progression">
+            <div class="rank-progress-heading">
+              <div>
+                <p class="dashboard-eyebrow">YOUR RANK</p>
+                <h2 id="rank-label">Rookie V</h2>
+              </div>
+              <strong class="rank-xp-total"><span id="rank-xp">0</span> XP</strong>
+            </div>
+            <div
+              class="rank-progress-track"
+              id="rank-progress-track"
+              role="progressbar"
+              aria-label="Progress to next rank"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            ><span id="rank-progress-fill"></span></div>
+            <p class="rank-progress-copy" id="rank-progress-copy">0 / 100 XP to Rookie IV</p>
+          </section>
+
           <section class="stats-grid" aria-label="Study, game, and quiz overview" aria-busy="true">
             <div class="stats-loading" role="status" aria-live="polite">
               <svg class="stats-loading-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -157,7 +177,7 @@
           <div class="dashboard-page-heading leaderboard-page-heading">
             <p class="dashboard-eyebrow">STUDY · PLAY · CLIMB</p>
             <h1 id="leaderboards-title">Leaderboards</h1>
-            <p>Compare game wins, topics studied, study time, and Smart Quiz scores.</p>
+            <p>Compare game wins, topics studied, study time, quiz scores, and ranked XP.</p>
           </div>
           <section class="dashboard-panel leaderboard-panel" aria-label="All-time leaderboards">
             <p class="dashboard-message" id="leaderboard-message" role="status" aria-live="polite">Loading leaderboards...</p>
@@ -171,6 +191,7 @@
                 <button class="leaderboard-switch-button" type="button" data-leaderboard="topics" aria-pressed="false" aria-controls="topics-leaderboard">Topics studied</button>
                 <button class="leaderboard-switch-button" type="button" data-leaderboard="study-time" aria-pressed="false" aria-controls="study-time-leaderboard">Study time</button>
                 <button class="leaderboard-switch-button" type="button" data-leaderboard="smart-quiz" aria-pressed="false" aria-controls="smart-quiz-leaderboard">Smart Quiz score</button>
+                <button class="leaderboard-switch-button" type="button" data-leaderboard="xp" aria-pressed="false" aria-controls="xp-leaderboard">Rank &amp; XP</button>
               </div>
               <div class="leaderboard-results" id="games-leaderboard-panel">
                 <p class="leaderboard-empty" id="games-leaderboard-empty" hidden>No game wins recorded yet.</p>
@@ -187,6 +208,10 @@
               <div class="leaderboard-results" id="smart-quiz-leaderboard-panel" hidden>
                 <p class="leaderboard-empty" id="smart-quiz-leaderboard-empty" hidden>No Smart Quiz points recorded yet.</p>
                 <ol class="leaderboard-list" id="smart-quiz-leaderboard" aria-label="Top players by Smart Quiz score" aria-live="polite"></ol>
+              </div>
+              <div class="leaderboard-results" id="xp-leaderboard-panel" hidden>
+                <p class="leaderboard-empty" id="xp-leaderboard-empty" hidden>No XP earned yet.</p>
+                <ol class="leaderboard-list" id="xp-leaderboard" aria-label="Top players by rank and XP" aria-live="polite"></ol>
               </div>
             </div>
           </section>

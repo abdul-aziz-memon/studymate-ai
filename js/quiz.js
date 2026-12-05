@@ -1,6 +1,6 @@
 import { collection, doc, getDocs, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { auth, db } from "./firebase.js";
-import { getCurrentUser } from "./activity.js";
+import { awardQuizXp, getCurrentUser } from "./activity.js";
 import { SMART_QUIZ_STORAGE_KEY } from "./chat-storage.js";
 
 const quizEndpoint = "/api/quiz";
@@ -134,6 +134,7 @@ export async function recordQuizCompletion(quiz, score) {
       attempts: saved.attempts,
       totalScore: saved.totalScore
     });
+    await awardQuizXp(score);
   }
   return saved;
 }

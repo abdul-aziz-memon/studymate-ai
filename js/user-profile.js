@@ -31,7 +31,8 @@ export async function getUserProfile(user) {
   const data = snapshot.data();
   return {
     displayName: typeof data.displayName === "string" ? data.displayName : "",
-    grade: gradeOptions.includes(data.grade) ? data.grade : ""
+    grade: gradeOptions.includes(data.grade) ? data.grade : "",
+    xp: Number.isSafeInteger(data.xp) && data.xp >= 0 ? data.xp : 0
   };
 }
 
@@ -63,7 +64,7 @@ export async function saveUserProfile(user, displayName, grade) {
   await setDoc(doc(db, "users", user.uid), {
     ...profile,
     updatedAtMs: Date.now()
-  });
+  }, { merge: true });
   window.dispatchEvent(new CustomEvent("studymate-profile-updated", { detail: profile }));
   return profile;
 }

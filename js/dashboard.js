@@ -11,6 +11,7 @@ import {
   updateLeaderboardEntry
 } from "./activity.js";
 import { getUserProfile, isCompleteUserProfile } from "./user-profile.js";
+import { getRankFromXP } from "./rank-system.mjs";
 
 const accountName = document.getElementById("account-name");
 const accountEmail = document.getElementById("account-email");
@@ -35,6 +36,8 @@ const studyTimeLeaderboard = document.getElementById("study-time-leaderboard");
 const studyTimeLeaderboardEmpty = document.getElementById("study-time-leaderboard-empty");
 const smartQuizLeaderboard = document.getElementById("smart-quiz-leaderboard");
 const smartQuizLeaderboardEmpty = document.getElementById("smart-quiz-leaderboard-empty");
+const xpLeaderboard = document.getElementById("xp-leaderboard");
+const xpLeaderboardEmpty = document.getElementById("xp-leaderboard-empty");
 const activeLeaderboardTitle = document.getElementById("active-leaderboard-title");
 const leaderboardJumpButton = document.getElementById("leaderboard-jump-to-me");
 const leaderboardSwitchButtons = document.querySelectorAll(".leaderboard-switch-button");
@@ -42,13 +45,15 @@ const leaderboardPanels = {
   games: document.getElementById("games-leaderboard-panel"),
   topics: document.getElementById("topics-leaderboard-panel"),
   "study-time": document.getElementById("study-time-leaderboard-panel"),
-  "smart-quiz": document.getElementById("smart-quiz-leaderboard-panel")
+  "smart-quiz": document.getElementById("smart-quiz-leaderboard-panel"),
+  xp: document.getElementById("xp-leaderboard-panel")
 };
 const leaderboardTitles = {
   games: "Games leaderboard",
   topics: "Topics leaderboard",
   "study-time": "Study time leaderboard",
-  "smart-quiz": "Smart Quiz score leaderboard"
+  "smart-quiz": "Smart Quiz score leaderboard",
+  xp: "Rank & XP leaderboard"
 };
 let activeLeaderboard = "games";
 const sampleLeaderboardEntries = [
@@ -68,6 +73,23 @@ const sampleLeaderboardEntries = [
   { id: "sample-zoe-morgan", displayName: "Zoe Morgan", gameWins: 20, topicCount: 10, studySeconds: 3290, smartQuizScore: 44 },
   { id: "sample-isla-bennett", displayName: "Sir Studies-a-Lot", gameWins: 6, topicCount: 18, studySeconds: 6600, smartQuizScore: 11 }
 ];
+
+function renderRankProgress(xp) {
+  const rank = getRankFromXP(xp);
+  const label = document.getElementById("rank-label");
+  const total = document.getElementById("rank-xp");
+  const progress = document.getElementById("rank-progress-track");
+  const fill = document.getElementById("rank-progress-fill");
+  const copy = document.getElementById("rank-progress-copy");
+  label.textContent = rank.fullRankLabel;
+  label.style.setProperty("--rank-color", rank.badgeColor);
+  total.textContent = new Intl.NumberFormat().format(rank.currentXP);
+  fill.style.width = `${rank.progressPercent}%`;
+  progress.setAttribute("aria-valuenow", String(rank.progressPercent));
+  copy.textContent = rank.nextTierXP === null
+    ? "Legendary rank achieved — you are at the top."
+    : `${rank.currentXP - rank.minTierXP} / ${rank.nextTierXP - rank.minTierXP} XP to ${getRankFromXP(rank.nextTierXP).fullRankLabel}`;
+}
 
 document.addEventListener("studymate:profile-updated", (event) => {
   const name = event.detail?.displayName;
@@ -264,7 +286,9 @@ function updateLeaderboardJumpButton() {
 
 function renderLeaderboardList(list, emptyMessage, entries, scoreKey, singularScoreLabel, pluralScoreLabel, currentUserId) {
   const rankedEntries = entries
-    .filter((entry) => entry[scoreKey] > 0)
+    .filter((entry) => scoreKey === "xp"
+      ? entry.xp > 0 || entry.id === currentUserId
+      : entry[scoreKey] > 0)
     .sort((first, second) => (
       second[scoreKey] - first[scoreKey]
       || first.displayName.localeCompare(second.displayName)
@@ -291,6 +315,12 @@ function renderLeaderboardList(list, emptyMessage, entries, scoreKey, singularSc
     name.className = "leaderboard-name";
     name.textContent = entry.displayName;
     identity.append(name);
+    const rankBadgeInfo = getRankFromXP(entry.xp);
+    const tierBadge = document.createElement("span");
+    tierBadge.className = "leaderboard-tier-badge";
+    tierBadge.textContent = rankBadgeInfo.fullRankLabel;
+    tierBadge.style.setProperty("--rank-color", rankBadgeInfo.badgeColor);
+    identity.append(tierBadge);
 
     if (isCurrentUser) {
       const badge = document.createElement("span");
@@ -303,6 +333,8 @@ function renderLeaderboardList(list, emptyMessage, entries, scoreKey, singularSc
     score.className = "leaderboard-score";
     score.textContent = scoreKey === "studySeconds"
       ? `${new Intl.NumberFormat().format(entry[scoreKey])} sec`
+      : scoreKey === "xp"
+        ? `${new Intl.NumberFormat().format(entry[scoreKey])} XP`
       : `${entry[scoreKey]} ${entry[scoreKey] === 1 ? singularScoreLabel : pluralScoreLabel}`;
 
     row.append(rank, identity, score);
@@ -320,6 +352,7 @@ function renderLeaderboards(entries, currentUserEntry) {
   renderLeaderboardList(topicsLeaderboard, topicsLeaderboardEmpty, leaderboardEntries, "topicCount", "topic", "topics", currentUserEntry.id);
   renderLeaderboardList(studyTimeLeaderboard, studyTimeLeaderboardEmpty, leaderboardEntries, "studySeconds", "second", "seconds", currentUserEntry.id);
   renderLeaderboardList(smartQuizLeaderboard, smartQuizLeaderboardEmpty, leaderboardEntries, "smartQuizScore", "point", "points", currentUserEntry.id);
+  renderLeaderboardList(xpLeaderboard, xpLeaderboardEmpty, leaderboardEntries, "xp", "XP", "XP", currentUserEntry.id);
   updateLeaderboardJumpButton();
 }
 
@@ -392,6 +425,7 @@ if (!auth) {
     accountEmail.textContent = user.email || "";
     accountAvatar.textContent = initial;
     welcomeName.textContent = name;
+    renderRankProgress(profile.xp);
 
     const [activityResult, topicsResult, quizResult] = await Promise.allSettled([
       loadActivityRecords(),
@@ -424,7 +458,7 @@ if (!auth) {
     let updateError = null;
     if (activityResult.status === "fulfilled" && topicsResult.status === "fulfilled" && quizResult.status === "fulfilled") {
       try {
-        await updateLeaderboardEntry(name, activityResult.value, topicsResult.value, quizResult.value);
+        await updateLeaderboardEntry(name, activityResult.value, topicsResult.value, quizResult.value, profile.xp);
       } catch (error) {
         console.error("Could not update your leaderboard scores.", error);
         updateError = error;
@@ -441,7 +475,8 @@ if (!auth) {
         : 0,
       topicCount: topicsResult.status === "fulfilled" ? topicsResult.value.length : 0,
       studySeconds: activityResult.status === "fulfilled" ? getStudyTimeSeconds(activityResult.value) : 0,
-      smartQuizScore: quizResult.status === "fulfilled" ? getSmartQuizScore(quizResult.value) : 0
+      smartQuizScore: quizResult.status === "fulfilled" ? getSmartQuizScore(quizResult.value) : 0,
+      xp: profile.xp
     };
 
     try {

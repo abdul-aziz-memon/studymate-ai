@@ -4,6 +4,7 @@ import { CHAT_HISTORY_STORAGE_KEY } from "./chat-storage.js";
 const chatEndpoint = "/api/chat";
 let quizModulePromise = null;
 let activityInterval = null;
+let xpToastTimer = null;
 
 function loadQuizModule() {
   if (!quizModulePromise) quizModulePromise = import("./quiz.js");
@@ -144,7 +145,9 @@ document.addEventListener("DOMContentLoaded", () => {
   let activityView = "chat";
   let activityStartedAtMs = Date.now();
   let activityElapsedMs = 0;
+  let activeXpRemainderMs = 0;
   let activityLastTick = performance.now();
+  let lastEngagedAt = activityLastTick;
   let activityActive = false;
   let activitySessionId = createActivityId();
   let activityConversationId = null;
@@ -166,10 +169,57 @@ document.addEventListener("DOMContentLoaded", () => {
   function updateActivityClock() {
     const now = performance.now();
     if (activityActive) {
-      activityElapsedMs += now - activityLastTick;
+      const engagedUntil = lastEngagedAt + 120000;
+      const elapsed = Math.max(0, Math.min(now, engagedUntil) - activityLastTick);
+      activityElapsedMs += elapsed;
+      activeXpRemainderMs += elapsed;
+      const earnedMinutes = Math.floor(activeXpRemainderMs / 60000);
+      if (earnedMinutes > 0) {
+        activeXpRemainderMs -= earnedMinutes * 60000;
+        awardActiveChatMinutes(earnedMinutes);
+      }
     }
     activityLastTick = now;
   }
+
+  function markChatEngaged() {
+    updateActivityClock();
+    lastEngagedAt = performance.now();
+  }
+
+  function awardActiveChatMinutes(minutes) {
+    getActivityApi().then(({ activity }) => activity.awardActiveChatXp(minutes)).catch((error) => {
+      console.error("Could not save active study XP.", error);
+      activitySaveStatus.textContent = error.message || "Could not save active study XP.";
+    });
+  }
+
+  function awardChatMessage(message) {
+    getActivityApi().then(({ activity }) => activity.awardChatMessageXp(message)).catch((error) => {
+      console.error("Could not save chat message XP.", error);
+      activitySaveStatus.textContent = error.message || "Could not save chat message XP.";
+    });
+  }
+
+  document.addEventListener("studymate:xp-awarded", (event) => {
+    const awardedXp = event.detail?.xp;
+    if (!Number.isSafeInteger(awardedXp) || awardedXp <= 0) {
+      return;
+    }
+    let toast = document.getElementById("xp-award-toast");
+    if (!toast) {
+      toast = document.createElement("div");
+      toast.id = "xp-award-toast";
+      toast.className = "xp-award-toast";
+      toast.setAttribute("role", "status");
+      toast.setAttribute("aria-live", "polite");
+      document.body.append(toast);
+    }
+    toast.textContent = `+${awardedXp} XP · ${event.detail.reason || "Study progress"}`;
+    toast.classList.add("is-visible");
+    window.clearTimeout(xpToastTimer);
+    xpToastTimer = window.setTimeout(() => toast.classList.remove("is-visible"), 2600);
+  });
 
   function saveChatActivity() {
     if (!activityTrackingEnabled || activityView !== "chat" || document.visibilityState !== "visible") {
@@ -271,9 +321,13 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       setTopicTrackingStatus("Updating Topics covered...");
-      await activity.saveCoveredTopic(title, user.uid);
-      topics.unshift({ title, coveredAtMs: Date.now() });
-      setTopicTrackingStatus(`Added "${title}" to Topics covered.`, 4000);
+      const result = await activity.saveCoveredTopic(title, user.uid);
+      if (result.added) {
+        topics.unshift({ title, coveredAtMs: Date.now() });
+        setTopicTrackingStatus(`Added "${title}" to Topics covered.`, 4000);
+      } else {
+        setTopicTrackingStatus("");
+      }
     }).catch((error) => {
       console.error("Could not save a covered topic.", error);
       setTopicTrackingStatus(error.message || "Could not update Topics covered.");
@@ -306,7 +360,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function updateChatActivityState(nextView = activityView) {
-    const shouldTrack = nextView === "chat" && document.visibilityState === "visible";
+    const shouldTrack = nextView === "chat" && document.visibilityState === "visible" && document.hasFocus();
     if (activityActive && !shouldTrack) {
       saveChatActivity();
     }
@@ -1268,6 +1322,7 @@ document.addEventListener("DOMContentLoaded", () => {
     }
     messagesSent += 1;
     saveChatActivity();
+    awardChatMessage(question);
     chatInput.value = "";
     resizeChatInput();
     sendQuestion(question, selectedImage);
@@ -1299,6 +1354,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (isSending) return;
     messagesSent += 1;
     saveChatActivity();
+    awardChatMessage("Quiz me on general science");
     sendQuestion("Quiz me on general science");
   });
 
@@ -1339,6 +1395,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
   document.addEventListener("visibilitychange", updateChatActivityState);
+  window.addEventListener("focus", () => updateChatActivityState());
+  window.addEventListener("blur", () => updateChatActivityState());
+  document.addEventListener("pointerdown", markChatEngaged, { passive: true });
+  document.addEventListener("keydown", markChatEngaged);
+  document.addEventListener("pointermove", (event) => {
+    if (performance.now() - lastEngagedAt > 1000) {
+      markChatEngaged();
+    }
+  }, { passive: true });
   window.addEventListener("pagehide", stopActivityTracking);
   window.addEventListener("beforeunload", stopActivityTracking);
   window.addEventListener("pageshow", () => updateChatActivityState());

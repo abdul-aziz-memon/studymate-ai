@@ -105,11 +105,15 @@ async function syncAccount(user) {
     gradeInput.value = profile.grade;
 
     const supportsPassword = user.providerData.some((provider) => provider.providerId === "password");
-    passwordForm.hidden = !supportsPassword;
-    passwordProviderNote.hidden = supportsPassword;
-    deleteAccountPasswordField.hidden = !supportsPassword;
-    deleteAccountPasswordField.querySelector("input").required = supportsPassword;
-    deleteAccountProviderNote.hidden = supportsPassword;
+    if (passwordForm) {
+      passwordForm.hidden = !supportsPassword;
+      passwordProviderNote.hidden = supportsPassword;
+    }
+    if (deleteAccountPasswordField && deleteAccountProviderNote) {
+      deleteAccountPasswordField.hidden = !supportsPassword;
+      deleteAccountPasswordField.querySelector("input").required = supportsPassword;
+      deleteAccountProviderNote.hidden = supportsPassword;
+    }
   } catch (error) {
     settingsNotice.textContent = `Could not load your profile: ${error.message}`;
   }
@@ -173,7 +177,7 @@ passwordForm.addEventListener("submit", async (event) => {
   }
 });
 
-deleteAccountForm.addEventListener("submit", async (event) => {
+deleteAccountForm?.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!deleteAccountForm.reportValidity() || !currentUser || !auth || !db) {
     if (!db) {

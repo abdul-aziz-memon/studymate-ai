@@ -78,7 +78,7 @@ service cloud.firestore {
     }
 
     function validLeaderboardEntry(data) {
-      return data.keys().hasOnly(['displayName', 'gameWins', 'topicCount', 'studySeconds', 'smartQuizScore'])
+      return data.keys().hasOnly(['displayName', 'gameWins', 'topicCount', 'studySeconds', 'smartQuizScore', 'xp'])
         && data.keys().hasAll(['displayName', 'gameWins', 'topicCount', 'studySeconds'])
         && data.displayName is string
         && data.displayName.size() > 0
@@ -99,11 +99,19 @@ service cloud.firestore {
             && data.smartQuizScore >= 0
             && data.smartQuizScore <= 1000000
           )
+        )
+        && (
+          !data.keys().hasAny(['xp'])
+          || (data.xp is int && data.xp >= 0 && data.xp <= 1000000000)
         );
     }
 
     function validUserProfile(data) {
-      return data.keys().hasOnly(['displayName', 'grade', 'updatedAtMs'])
+      return data.keys().hasOnly([
+          'displayName', 'grade', 'updatedAtMs', 'xp', 'topicsLearnedCount',
+          'xpDailyDate', 'chatMessageXpToday', 'activeChatMinutesToday',
+          'quizXpToday', 'chatXpLastAtMs'
+        ])
         && data.keys().hasAll(['displayName', 'grade', 'updatedAtMs'])
         && data.displayName is string
         && data.displayName.size() >= 2
@@ -112,7 +120,35 @@ service cloud.firestore {
           'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6',
           'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'
         ]
-        && data.updatedAtMs is int;
+        && data.updatedAtMs is int
+        && (
+          !data.keys().hasAny(['xp'])
+          || (data.xp is int && data.xp >= 0 && data.xp <= 1000000000)
+        )
+        && (
+          !data.keys().hasAny(['topicsLearnedCount'])
+          || (data.topicsLearnedCount is int && data.topicsLearnedCount >= 0 && data.topicsLearnedCount <= 1000000)
+        )
+        && (
+          !data.keys().hasAny(['xpDailyDate'])
+          || (data.xpDailyDate is string && data.xpDailyDate.size() == 10)
+        )
+        && (
+          !data.keys().hasAny(['chatMessageXpToday'])
+          || (data.chatMessageXpToday is int && data.chatMessageXpToday >= 0 && data.chatMessageXpToday <= 20)
+        )
+        && (
+          !data.keys().hasAny(['activeChatMinutesToday'])
+          || (data.activeChatMinutesToday is int && data.activeChatMinutesToday >= 0 && data.activeChatMinutesToday <= 60)
+        )
+        && (
+          !data.keys().hasAny(['quizXpToday'])
+          || (data.quizXpToday is int && data.quizXpToday >= 0 && data.quizXpToday <= 250)
+        )
+        && (
+          !data.keys().hasAny(['chatXpLastAtMs'])
+          || (data.chatXpLastAtMs is int && data.chatXpLastAtMs >= 0)
+        );
     }
 
     match /users/{userId} {

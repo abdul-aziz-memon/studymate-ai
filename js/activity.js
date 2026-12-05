@@ -1,6 +1,111 @@
-import { collection, deleteDoc, doc, getDocs, query, serverTimestamp, setDoc, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { collection, deleteDoc, doc, getDocs, query, runTransaction, serverTimestamp, setDoc, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { auth, db } from "./firebase.js";
+import { getRankFromXP } from "./rank-system.mjs";
+
+const XP_REWARDS = {
+  topic: 35,
+  chatMessage: 2,
+  activeChatMinute: 2,
+  correctAnswer: 10
+};
+const DAILY_XP_LIMITS = {
+  chatMessages: 20,
+  activeChatMinutes: 60,
+  quiz: 250
+};
+
+function getUtcDateKey(timestamp) {
+  return new Date(timestamp).toISOString().slice(0, 10);
+}
+
+function dispatchXpAwarded(awardedXp, reason) {
+  if (awardedXp > 0 && typeof document !== "undefined") {
+    document.dispatchEvent(new CustomEvent("studymate:xp-awarded", {
+      detail: { xp: awardedXp, reason }
+    }));
+  }
+}
+
+async function updateXp(rewardType, requestedXp, reason) {
+  if (!db) {
+    throw new Error("Firebase is not configured, so XP cannot be saved.");
+  }
+  const user = await getSignedInUser();
+  const profileRef = doc(db, "users", user.uid);
+  const now = Date.now();
+  const dateKey = getUtcDateKey(now);
+  const awardedXp = await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(profileRef);
+    if (!snapshot.exists()) {
+      throw new Error("Your study profile could not be found, so XP was not saved.");
+    }
+
+    const profile = snapshot.data();
+    const sameDay = profile.xpDailyDate === dateKey;
+    const dailyValues = {
+      chatMessageXpToday: sameDay && Number.isSafeInteger(profile.chatMessageXpToday) ? profile.chatMessageXpToday : 0,
+      activeChatMinutesToday: sameDay && Number.isSafeInteger(profile.activeChatMinutesToday) ? profile.activeChatMinutesToday : 0,
+      quizXpToday: sameDay && Number.isSafeInteger(profile.quizXpToday) ? profile.quizXpToday : 0
+    };
+    let reward = 0;
+    if (rewardType === "chatMessages") {
+      const lastMessageAt = sameDay && Number.isSafeInteger(profile.chatXpLastAtMs) ? profile.chatXpLastAtMs : 0;
+      if (dailyValues.chatMessageXpToday < DAILY_XP_LIMITS.chatMessages && now - lastMessageAt >= 60000) {
+        reward = Math.min(requestedXp, DAILY_XP_LIMITS.chatMessages - dailyValues.chatMessageXpToday);
+        dailyValues.chatMessageXpToday += reward;
+      }
+    } else if (rewardType === "activeChatMinutes") {
+      const minutes = Math.min(requestedXp, DAILY_XP_LIMITS.activeChatMinutes - dailyValues.activeChatMinutesToday);
+      reward = Math.max(0, minutes) * XP_REWARDS.activeChatMinute;
+      dailyValues.activeChatMinutesToday += Math.max(0, minutes);
+    } else if (rewardType === "quiz") {
+      reward = Math.min(requestedXp, DAILY_XP_LIMITS.quiz - dailyValues.quizXpToday);
+      reward = Math.max(0, reward);
+      dailyValues.quizXpToday += reward;
+    }
+
+    if (reward > 0) {
+      transaction.update(profileRef, {
+        xp: Math.min(1000000000, (Number.isSafeInteger(profile.xp) && profile.xp >= 0 ? profile.xp : 0) + reward),
+        xpDailyDate: dateKey,
+        ...dailyValues,
+        ...(rewardType === "chatMessages" ? { chatXpLastAtMs: now } : {})
+      });
+    } else if (!sameDay) {
+      transaction.update(profileRef, {
+        xpDailyDate: dateKey,
+        ...dailyValues,
+        chatXpLastAtMs: 0
+      });
+    }
+    return reward;
+  });
+  dispatchXpAwarded(awardedXp, reason);
+  return awardedXp;
+}
+
+export async function awardChatMessageXp(message) {
+  const meaningfulText = typeof message === "string" ? message.replace(/\s+/g, " ").trim() : "";
+  if (meaningfulText.length < 12 || !/[\p{L}\p{N}]/u.test(meaningfulText)) {
+    return 0;
+  }
+  return updateXp("chatMessages", XP_REWARDS.chatMessage, "chat message");
+}
+
+export async function awardActiveChatXp(activeMinutes) {
+  if (!Number.isSafeInteger(activeMinutes) || activeMinutes <= 0) {
+    return 0;
+  }
+  return updateXp("activeChatMinutes", activeMinutes, "active study time");
+}
+
+export async function awardQuizXp(correctAnswers) {
+  if (!Number.isSafeInteger(correctAnswers) || correctAnswers <= 0) {
+    return 0;
+  }
+  return updateXp("quiz", correctAnswers * XP_REWARDS.correctAnswer, "correct answers");
+}
 
 function getSignedInUser() {
   return getCurrentUser().then((user) => {
@@ -140,7 +245,7 @@ export function getSmartQuizScore(quizzes) {
   ), 0));
 }
 
-export async function updateLeaderboardEntry(displayName, activityRecords, topics, quizzes) {
+export async function updateLeaderboardEntry(displayName, activityRecords, topics, quizzes, xp = 0) {
   if (!db) {
     throw new Error("Firebase is not configured, so leaderboard scores cannot be saved.");
   }
@@ -156,12 +261,14 @@ export async function updateLeaderboardEntry(displayName, activityRecords, topic
   const gameWins = activityRecords.filter((record) => record.type === "game" && record.outcome === "win").length;
   const studySeconds = getStudyTimeSeconds(activityRecords);
   const smartQuizScore = getSmartQuizScore(quizzes);
+  const safeXp = Number.isSafeInteger(xp) && xp >= 0 ? xp : 0;
   await setDoc(doc(db, "leaderboard", user.uid), {
     displayName: name,
     gameWins,
     topicCount: topics.length,
     studySeconds,
-    smartQuizScore
+    smartQuizScore,
+    xp: safeXp
   });
 }
 
@@ -200,10 +307,13 @@ export async function loadLeaderboardEntries() {
         || (Number.isSafeInteger(entry.studySeconds) && entry.studySeconds >= 0 && entry.studySeconds <= 100000000))
       && (entry.smartQuizScore === undefined
         || (Number.isSafeInteger(entry.smartQuizScore) && entry.smartQuizScore >= 0 && entry.smartQuizScore <= 1000000))
+      && (entry.xp === undefined || (Number.isSafeInteger(entry.xp) && entry.xp >= 0 && entry.xp <= 1000000000))
     ))
     .map((entry) => ({
       ...entry,
-      smartQuizScore: Number.isSafeInteger(entry.smartQuizScore) ? entry.smartQuizScore : 0
+      smartQuizScore: Number.isSafeInteger(entry.smartQuizScore) ? entry.smartQuizScore : 0,
+      xp: Number.isSafeInteger(entry.xp) ? entry.xp : 0,
+      rankLabel: getRankFromXP(Number.isSafeInteger(entry.xp) ? entry.xp : 0).fullRankLabel
     }));
 }
 
@@ -226,8 +336,27 @@ export async function saveCoveredTopic(topicTitle, expectedUserId) {
   }
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalizedTitle));
   const topicId = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-  await setDoc(doc(collection(db, "users", user.uid, "topics"), topicId), {
-    title,
-    coveredAtMs: Date.now()
-  }, { merge: true });
+  const topicRef = doc(collection(db, "users", user.uid, "topics"), topicId);
+  const profileRef = doc(db, "users", user.uid);
+  const awardedXp = await runTransaction(db, async (transaction) => {
+    const [topicSnapshot, profileSnapshot] = await Promise.all([
+      transaction.get(topicRef),
+      transaction.get(profileRef)
+    ]);
+    if (topicSnapshot.exists()) {
+      return 0;
+    }
+    if (!profileSnapshot.exists()) {
+      throw new Error("Your study profile could not be found, so the topic was not saved.");
+    }
+    const profile = profileSnapshot.data();
+    transaction.set(topicRef, { title, coveredAtMs: Date.now() });
+    transaction.update(profileRef, {
+      xp: Math.min(1000000000, (Number.isSafeInteger(profile.xp) && profile.xp >= 0 ? profile.xp : 0) + XP_REWARDS.topic),
+      topicsLearnedCount: Math.min(1000000, (Number.isSafeInteger(profile.topicsLearnedCount) ? profile.topicsLearnedCount : 0) + 1)
+    });
+    return XP_REWARDS.topic;
+  });
+  dispatchXpAwarded(awardedXp, "topic completed");
+  return { awardedXp, added: awardedXp > 0 };
 }
